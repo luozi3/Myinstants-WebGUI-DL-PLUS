@@ -1,5 +1,5 @@
-Pillow
-playsound
+PySide6
 requests
 beautifulsoup4
-PySide6
+Pillow
+playsound

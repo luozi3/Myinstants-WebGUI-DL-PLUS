@@ -1598,7 +1598,7 @@
 
                 async _playSound(sound) {
                     try {
-                        await backend.playSound(sound.id || sound.path || sound.title);
+                        await backend.playSound(sound.id, sound.url);
                     } catch (e) { /* playback finished event handles UI */ }
                 },
                 async _downloadSound(sound, cardEl) {
@@ -1612,7 +1612,7 @@
                                 }
                             });
                         }
-                        await backend.download(sound.id, sound.title);
+                        await backend.download(sound.id, sound.title, sound.url);
                         if (progBar) progBar.style.width = '100%';
                         App.showToast(`✅ ${sound.title} 下载完成`);
                         // Update card state without full refresh
