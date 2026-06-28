@@ -6,15 +6,17 @@ from pathlib import Path
 from time import perf_counter
 from typing import Optional
 
-from PySide6.QtCore import QObject, Signal, Slot, QUrl, QStandardPaths
-from PySide6.QtWidgets import QApplication, QMainWindow
+from PySide6.QtCore import QObject, Signal, Slot, QUrl, Qt
+from PySide6.QtGui import QColor
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWebChannel import QWebChannel
 
 import requests
 from bs4 import BeautifulSoup
 from PIL import Image, ImageOps
-from playsound import playsound
 
 # ─── Config ───────────────────────────────────────────────
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -24,19 +26,27 @@ DOWNLOAD_DIR = Path.home() / "MyInstants"
 TEMP_DIR = Path.home() / ".myinstants_temp"
 SETTINGS_FILE = SCRIPT_DIR / "settings.json"
 CHUNK_SIZE = 4096
+APP_BUILD = "2026-06-28-custom-bg-restored"
 
 DEFAULT_BASE_URL = "https://www.myinstants.com"
 DEFAULT_REGION = "us"
 
-os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 os.makedirs(TEMP_DIR, exist_ok=True)
 
 # ─── Helpers ──────────────────────────────────────────────
 def sanitize_title(title: str) -> str:
     return re.sub(r'[<>:"/\\|?*]', "_", title).strip() or "sound"
 
-def target_path(title: str) -> Path:
-    return DOWNLOAD_DIR / f"{sanitize_title(title)}.mp3"
+def get_download_dir(settings: Optional[dict] = None, create: bool = True) -> Path:
+    settings = settings or load_settings()
+    raw = settings.get("downloadDir") or str(DOWNLOAD_DIR)
+    path = Path(windows_path_to_local(raw)).expanduser()
+    if create:
+        path.mkdir(parents=True, exist_ok=True)
+    return path
+
+def target_path(title: str, settings: Optional[dict] = None, create_dir: bool = True) -> Path:
+    return get_download_dir(settings, create=create_dir) / f"{sanitize_title(title)}.mp3"
 
 def format_bytes(n: float) -> str:
     for u in ["B","KB","MB","GB"]:
@@ -44,9 +54,40 @@ def format_bytes(n: float) -> str:
         n /= 1024
     return f"{n:.1f} B"
 
+def _id3v2_size(header: bytes) -> int:
+    if len(header) < 10 or header[:3] != b"ID3":
+        return 0
+    size_bytes = header[6:10]
+    if any(b & 0x80 for b in size_bytes):
+        return 0
+    size = 0
+    for b in size_bytes:
+        size = (size << 7) | b
+    footer = 10 if header[5] & 0x10 else 0
+    return 10 + size + footer
+
+def prepare_mp3_for_playback(path: str) -> str:
+    """Strip ID3 metadata/cover art for Qt playback, preserving raw MP3 frames."""
+    src = Path(windows_path_to_local(path))
+    if not src.is_file() or src.suffix.lower() != ".mp3":
+        return str(src)
+    data = src.read_bytes()
+    start = _id3v2_size(data[:10])
+    end = len(data) - 128 if len(data) > 128 and data[-128:-125] == b"TAG" else len(data)
+    if start <= 0 and end == len(data):
+        return str(src)
+    audio = data[start:end]
+    if not audio:
+        return str(src)
+    out = TEMP_DIR / f"{src.stem}.audio.mp3"
+    out.write_bytes(audio)
+    print(f"[Playback] stripped mp3 metadata: {src} -> {out}", flush=True)
+    return str(out)
+
 def load_settings() -> dict:
     default = {
         "downloadDir": str(DOWNLOAD_DIR),
+        "downloadDirConfirmed": False,
         "theme": "dark",
         "concurrency": 3,
         "hideDownloaded": False,
@@ -56,8 +97,10 @@ def load_settings() -> dict:
         "proxies": [],
         "activeProxyId": None,
         "customBgPath": "",
-        "glassBlur": 0.3,
-        "glassOpacity": 0.82,
+        "glassBlur": 24,
+        "glassOpacity": 0.72,
+        "glassSaturation": 1.45,
+        "vignetteStrength": 0.28,
     }
     if not SETTINGS_FILE.exists():
         return default
@@ -65,10 +108,54 @@ def load_settings() -> dict:
         loaded = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return default
-    return {**default, **loaded}
+    for stale_key in (
+        "backgroundMode",
+        "wallpaperEngineExe",
+        "wallpaperEnginePath",
+        "wallpaperEngineType",
+        "wallpaperEngineTitle",
+        "wallpaperEngineStatus",
+        "useSystemWallpaper",
+        "wallpaperPath",
+    ):
+        loaded.pop(stale_key, None)
+    settings = {**default, **loaded}
+    try:
+        blur = float(settings.get("glassBlur", default["glassBlur"]))
+        settings["glassBlur"] = default["glassBlur"] if blur < 2 else max(8, min(48, int(blur)))
+    except (TypeError, ValueError):
+        settings["glassBlur"] = default["glassBlur"]
+    try:
+        opacity = float(settings.get("glassOpacity", default["glassOpacity"]))
+        settings["glassOpacity"] = max(0.35, min(0.92, opacity))
+    except (TypeError, ValueError):
+        settings["glassOpacity"] = default["glassOpacity"]
+    try:
+        saturation = float(settings.get("glassSaturation", default["glassSaturation"]))
+        settings["glassSaturation"] = max(1.0, min(2.2, saturation))
+    except (TypeError, ValueError):
+        settings["glassSaturation"] = default["glassSaturation"]
+    try:
+        vignette = float(settings.get("vignetteStrength", default["vignetteStrength"]))
+        settings["vignetteStrength"] = max(0.0, min(0.85, vignette))
+    except (TypeError, ValueError):
+        settings["vignetteStrength"] = default["vignetteStrength"]
+    return settings
 
 def save_settings(settings: dict):
-    SETTINGS_FILE.write_text(json.dumps(settings, indent=2, ensure_ascii=False), encoding="utf-8")
+    cleaned = dict(settings)
+    for stale_key in (
+        "backgroundMode",
+        "wallpaperEngineExe",
+        "wallpaperEnginePath",
+        "wallpaperEngineType",
+        "wallpaperEngineTitle",
+        "wallpaperEngineStatus",
+        "useSystemWallpaper",
+        "wallpaperPath",
+    ):
+        cleaned.pop(stale_key, None)
+    SETTINGS_FILE.write_text(json.dumps(cleaned, indent=2, ensure_ascii=False), encoding="utf-8")
 
 # ─── Scraper ──────────────────────────────────────────────
 def _session():
@@ -104,8 +191,8 @@ def normalize_region(region: str) -> str:
 def search_sounds(query: str, page: int = 1, page_size: int = 25) -> dict:
     sess = _session()
     base_url = normalize_base_url(DEFAULT_BASE_URL)
-    q = query.replace(" ", "+")
-    url = f"{base_url}/en/search/?name={q}" if query else (
+    q = requests.utils.quote(query)
+    url = f"{base_url}/en/search/?name={q}&page={page}" if query else (
         f"{base_url}/en/index/us/?page={page}" if page == 1 else f"{base_url}/en/trending/us/?page={page}"
     )
     try:
@@ -126,24 +213,40 @@ def search_sounds(query: str, page: int = 1, page_size: int = 25) -> dict:
         sound_url = f"{base_url}{url_path}" if url_path else ""
         if sound_url:
             items.append({"id": f"s{len(items)}", "title": title, "url": sound_url,
-                          "downloaded": target_path(title).exists()})
-    return {"items": items[:page_size], "total": len(items), "page": page, "totalPages": max(1, (len(items)+page_size-1)//page_size)}
+                          "downloaded": target_path(title, create_dir=False).exists()})
+    sliced = items[:page_size]
+    has_more = len(items) >= page_size
+    return {
+        "items": sliced,
+        "total": len(sliced),
+        "page": page,
+        "totalPages": page + (1 if has_more else 0),
+        "hasMore": has_more,
+        "isTotalKnown": False,
+    }
 
 def get_page(page: int, page_size: int = 25) -> dict:
     return search_sounds("", page, page_size)
 
 # ─── Bridge ───────────────────────────────────────────────
-def get_wallpaper_path() -> str:
-    """Read Windows wallpaper path from registry."""
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop") as key:
-            path, _ = winreg.QueryValueEx(key, "Wallpaper")
-            if path and os.path.isfile(path):
-                return path
-    except Exception:
-        pass
-    return ""
+def windows_path_to_local(path: str) -> str:
+    cleaned = (path or "").strip().strip('"')
+    if not cleaned:
+        return ""
+    if os.path.isfile(cleaned):
+        return cleaned
+    mnt = re.match(r"^/mnt/([A-Za-z])/(.*)$", cleaned)
+    if mnt and os.name == "nt":
+        return f"{mnt.group(1).upper()}:/{mnt.group(2)}"
+    m = re.match(r"^([A-Za-z]):[\\/](.*)$", cleaned)
+    if m and os.name != "nt":
+        drive = m.group(1).lower()
+        rest = m.group(2).replace("\\", "/")
+        wsl_path = f"/mnt/{drive}/{rest}"
+        if os.path.isfile(wsl_path):
+            return wsl_path
+        return wsl_path
+    return cleaned
 
 class BackendBridge(QObject):
     """Exposed to JS via QWebChannel."""
@@ -155,34 +258,73 @@ class BackendBridge(QObject):
     onProxyStatusChanged = Signal(dict)
     onPlaybackFinished = Signal()
     onError = Signal(dict)
+    _playbackRequested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._settings = load_settings()
+        self._last_search = {}
+        self._audio_output = QAudioOutput(self)
+        self._player = QMediaPlayer(self)
+        self._player.setAudioOutput(self._audio_output)
+        self._audio_output.setVolume(0.9)
+        self._playbackRequested.connect(self._play_local_file)
+        self._player.mediaStatusChanged.connect(self._on_media_status)
+        self._player.errorOccurred.connect(self._on_player_error)
+
+    @Slot(str)
+    def _play_local_file(self, path: str):
+        local = str(Path(windows_path_to_local(path)))
+        if not Path(local).is_file():
+            self.onError.emit({"message": f"播放失败: 文件不存在 {local}"})
+            return
+        self._player.stop()
+        self._player.setSource(QUrl())
+        self._player.setSource(QUrl.fromLocalFile(local))
+        print(f"[Playback] play {local}", flush=True)
+        self._player.play()
+
+    def _on_media_status(self, status):
+        if status == QMediaPlayer.MediaStatus.EndOfMedia:
+            self.onPlaybackFinished.emit()
+
+    def _on_player_error(self, error, error_string: str = ""):
+        if error != QMediaPlayer.Error.NoError:
+            self.onError.emit({"message": f"播放失败: {error_string or error}"})
 
     # ── Search / Browse ──
     @Slot(str, int, int, result=dict)
     def search(self, query: str, page: int = 1, pageSize: int = 25) -> dict:
-        return search_sounds(query, page, pageSize)
+        result = search_sounds(query, page, pageSize)
+        self._last_search = {item["id"]: item for item in result.get("items", [])}
+        return result
 
     @Slot(int, int, result=dict)
     def getPage(self, page: int = 1, pageSize: int = 25) -> dict:
-        return search_sounds("", page, pageSize)
+        result = search_sounds("", page, pageSize)
+        self._last_search = {item["id"]: item for item in result.get("items", [])}
+        return result
 
     # ── Playback ──
     @Slot(str, str)
-    def playSound(self, soundId: str, url: str):
+    def playSound(self, soundId: str, url: str = ""):
         def _play():
             try:
-                sess = _session()
-                resp = sess.get(url, stream=True, timeout=30)
-                resp.raise_for_status()
-                tmp = TEMP_DIR / f"{soundId}.mp3"
-                with open(tmp, "wb") as f:
-                    for chunk in resp.iter_content(CHUNK_SIZE):
-                        if chunk: f.write(chunk)
-                playsound(str(tmp))
-                self.onPlaybackFinished.emit()
+                src = url if url else soundId  # if no url, treat soundId as file path
+                if not src:
+                    self.onError.emit({"message": "没有可播放的源"})
+                    return
+                if url:
+                    sess = _session()
+                    resp = sess.get(url, stream=True, timeout=30)
+                    resp.raise_for_status()
+                    tmp = TEMP_DIR / f"{soundId}.mp3"
+                    with open(tmp, "wb") as f:
+                        for chunk in resp.iter_content(CHUNK_SIZE):
+                            if chunk: f.write(chunk)
+                    self._playbackRequested.emit(prepare_mp3_for_playback(str(tmp)))
+                else:
+                    self._playbackRequested.emit(prepare_mp3_for_playback(soundId))
             except Exception as e:
                 self.onError.emit({"message": f"播放失败: {e}"})
         threading.Thread(target=_play, daemon=True).start()
@@ -191,11 +333,11 @@ class BackendBridge(QObject):
     @Slot(str, str, str)
     def download(self, soundId: str, title: str, url: str):
         def _dl():
-            path = target_path(title)
-            if path.exists():
-                self.onDownloadComplete.emit({"title": title, "success": True, "path": str(path)})
-                return
             try:
+                path = target_path(title, self._settings)
+                if path.exists():
+                    self.onDownloadComplete.emit({"title": title, "success": True, "path": str(path)})
+                    return
                 sess = _session()
                 with sess.get(url, stream=True, timeout=30) as resp:
                     resp.raise_for_status()
@@ -225,26 +367,37 @@ class BackendBridge(QObject):
             for sid in ids:
                 item = self._last_search.get(sid)
                 if item:
-                    path = target_path(item["title"])
+                    path = target_path(item["title"], self._settings)
                     if path.exists():
                         completed += 1
                     else:
-                        # Simplified — real download per item
-                        completed += 1
+                        try:
+                            sess = _session()
+                            with sess.get(item["url"], stream=True, timeout=30) as resp:
+                                resp.raise_for_status()
+                                with open(path, "wb") as f:
+                                    for chunk in resp.iter_content(CHUNK_SIZE):
+                                        if chunk:
+                                            f.write(chunk)
+                            completed += 1
+                            self.onDownloadComplete.emit({"title": item["title"], "success": True, "path": str(path)})
+                        except Exception as e:
+                            failed += 1
+                            self.onError.emit({"message": f"下载失败 {item['title']}: {e}"})
                     self.onQueueUpdate.emit({"completed": completed, "total": total, "failed": failed})
             self.onQueueUpdate.emit({"completed": completed, "total": total, "failed": failed})
-        self._last_search = {}
         threading.Thread(target=_batch, daemon=True).start()
 
     # ── Local Files ──
-    @Slot(result=dict)
+    @Slot(result=list)
     def getLocalFiles(self):
         files = []
-        for f in sorted(DOWNLOAD_DIR.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True):
+        download_dir = get_download_dir(self._settings)
+        for f in sorted(download_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime, reverse=True):
             st = f.stat()
             files.append({"id": f.stem, "filename": f.name, "size": st.st_size,
                           "date": f.name, "path": str(f)})
-        return json.dumps(files)
+        return files
 
     @Slot(str, str)
     def deleteFile(self, fileId: str, filePath: str):
@@ -263,27 +416,48 @@ class BackendBridge(QObject):
 
     @Slot(str)
     def openFolder(self, filePath: str):
-        folder = str(Path(filePath).parent)
+        folder = str(Path(windows_path_to_local(filePath)).parent if filePath else get_download_dir(self._settings))
         if sys.platform == "win32":
             os.startfile(folder)
         else:
-            import subprocess
             subprocess.Popen(["xdg-open", folder])
 
     # ── Proxy ──
-    @Slot(result=str)
+    @Slot(result=list)
     def getProxyList(self):
-        return json.dumps(self._settings.get("proxies", []))
+        return self._settings.get("proxies", [])
 
-    @Slot(str)
+    def _test_proxy_config(self, cfg: dict) -> dict:
+        proto = (cfg.get("type") or "socks5").lower()
+        host = cfg.get("host") or "127.0.0.1"
+        port = int(cfg.get("port") or 10808)
+        proxy_url = f"{proto}://{host}:{port}"
+        started = perf_counter()
+        try:
+            resp = requests.get(
+                DEFAULT_BASE_URL,
+                proxies={"http": proxy_url, "https": proxy_url},
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+                timeout=10,
+            )
+            resp.raise_for_status()
+            return {"status": "connected", "latencyMs": int((perf_counter() - started) * 1000), "error": ""}
+        except Exception as e:
+            return {"status": "error", "latencyMs": None, "error": str(e)}
+
+    @Slot(str, result=dict)
     def addProxy(self, configJson: str):
         cfg = json.loads(configJson)
         proxies = self._settings.get("proxies", [])
         cfg["id"] = f"p{len(proxies)+1}"
-        cfg["status"] = "unknown"
+        result = self._test_proxy_config(cfg)
+        cfg.update(result)
+        cfg["lastTestedAt"] = int(perf_counter())
         proxies.append(cfg)
         self._settings["proxies"] = proxies
         save_settings(self._settings)
+        self.onProxyStatusChanged.emit({"id": cfg["id"], **result})
+        return cfg
 
     @Slot(str)
     def removeProxy(self, proxyId: str):
@@ -296,14 +470,29 @@ class BackendBridge(QObject):
     def setActiveProxy(self, proxyId: str):
         self._settings["activeProxyId"] = proxyId
         save_settings(self._settings)
-        self.onProxyStatusChanged.emit({"id": proxyId, "status": "connected"})
+        selected = next((p for p in self._settings.get("proxies", []) if p.get("id") == proxyId), {})
+        self.onProxyStatusChanged.emit({"id": proxyId, "status": selected.get("status", "unknown"), "latencyMs": selected.get("latencyMs")})
+
+    @Slot(str, result=dict)
+    def testProxy(self, proxyId: str):
+        proxies = self._settings.get("proxies", [])
+        for p in proxies:
+            if p.get("id") == proxyId:
+                result = self._test_proxy_config(p)
+                p.update(result)
+                p["lastTestedAt"] = int(perf_counter())
+                save_settings(self._settings)
+                self.onProxyStatusChanged.emit({"id": proxyId, **result})
+                return {"id": proxyId, **result}
+        return {"id": proxyId, "status": "error", "latencyMs": None, "error": "代理不存在"}
 
     # ── Settings ──
     @Slot(str)
+    @Slot(dict)
     def saveSettings(self, settingsJson: str):
         try:
-            updated = json.loads(settingsJson)
-        except json.JSONDecodeError:
+            updated = json.loads(settingsJson) if isinstance(settingsJson, str) else settingsJson
+        except (json.JSONDecodeError, TypeError):
             return
         self._settings.update(updated)
         save_settings(self._settings)
@@ -313,21 +502,51 @@ class BackendBridge(QObject):
         self._settings["theme"] = theme
         save_settings(self._settings)
 
-    # ── Wallpaper / Background ──
-    @Slot(result=str)
-    def getWallpaper(self):
-        return json.dumps({"path": get_wallpaper_path()})
+    @Slot(result=dict)
+    def chooseDownloadDir(self):
+        path = QFileDialog.getExistingDirectory(None, "选择下载目录", self._settings.get("downloadDir") or str(Path.home()))
+        if not path:
+            return {"path": "", "confirmed": False}
+        path = windows_path_to_local(path)
+        self._settings["downloadDir"] = path
+        self._settings["downloadDirConfirmed"] = True
+        get_download_dir(self._settings)
+        save_settings(self._settings)
+        return {"path": path, "confirmed": True}
 
     @Slot(str)
     def setCustomBackground(self, path: str):
-        self._settings["customBgPath"] = path
+        self._settings["customBgPath"] = windows_path_to_local(path)
         save_settings(self._settings)
 
-    @Slot(result=str)
+    @Slot(result=dict)
+    def chooseCustomBackground(self):
+        path, _ = QFileDialog.getOpenFileName(
+            None,
+            "选择背景图片",
+            str(Path.home()),
+            "Images (*.png *.jpg *.jpeg *.bmp *.webp);;All Files (*)",
+        )
+        if not path:
+            return {"path": ""}
+        path = windows_path_to_local(path)
+        self._settings["customBgPath"] = path
+        save_settings(self._settings)
+        return {"path": path}
+
+    @Slot(result=dict)
     def getSettings(self):
-        return json.dumps(self._settings)
+        settings = dict(self._settings)
+        for key in ("downloadDir", "customBgPath"):
+            if settings.get(key):
+                settings[key] = windows_path_to_local(settings[key])
+        return settings
 
 # ─── Main Window ──────────────────────────────────────────
+class AppWebPage(QWebEnginePage):
+    def javaScriptConsoleMessage(self, level, message, lineNumber, sourceID):
+        print(f"[JS:{lineNumber}] {message}", flush=True)
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -339,9 +558,19 @@ class MainWindow(QMainWindow):
         self.channel = QWebChannel()
         self.channel.registerObject("backend", self.bridge)
 
+        profile = QWebEngineProfile.defaultProfile()
+        profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.NoCache)
+        profile.clearHttpCache()
+
         self.view = QWebEngineView()
+        self.view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.view.setStyleSheet("background: transparent;")
+        self.view.setPage(AppWebPage(profile, self.view))
+        self.view.page().setBackgroundColor(QColor(0, 0, 0, 0))
         self.view.page().setWebChannel(self.channel)
         self.view.load(QUrl.fromLocalFile(str(INDEX_HTML.resolve())))
+        print(f"[MyInstants] build={APP_BUILD}", flush=True)
+        print(f"[MyInstants] frontend={INDEX_HTML.resolve()}", flush=True)
         self.setCentralWidget(self.view)
 
     def closeEvent(self, event):

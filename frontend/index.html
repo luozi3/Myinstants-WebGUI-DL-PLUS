@@ -46,6 +46,14 @@
             --badge-downloaded: rgba(135, 206, 235, 0.5);
             --toast-bg: rgba(20, 20, 40, 0.9);
             --toast-border: rgba(255, 105, 180, 0.4);
+            --glass-blur: 24px;
+            --glass-opacity: 0.72;
+            --glass-saturation: 1.45;
+            --glass-card-alpha: 0.08;
+            --glass-panel-alpha: 0.30;
+            --vignette-strength: 0.28;
+            --liquid-card-bg: rgba(22, 24, 48, var(--glass-card-alpha));
+            --liquid-panel-bg: rgba(10, 12, 30, var(--glass-panel-alpha));
             --sidebar-width: 240px;
             --bottombar-height: 38px;
             --radius-sm: 8px;
@@ -90,6 +98,8 @@
             --tag-text: #008b8b;
             --progress-bar-bg: rgba(0, 0, 0, 0.06);
             --badge-downloaded: rgba(0, 206, 209, 0.35);
+            --liquid-card-bg: rgba(255, 250, 255, var(--glass-card-alpha));
+            --liquid-panel-bg: rgba(245, 240, 255, var(--glass-panel-alpha));
         }
         * {
             margin: 0;
@@ -109,20 +119,62 @@
             -webkit-user-select: none;
             min-width: 800px;
         }
+        #custom-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 18% 12%, rgba(255, 182, 193, 0.24), transparent 32%),
+                radial-gradient(circle at 82% 20%, rgba(135, 206, 235, 0.22), transparent 30%),
+                var(--bg-base);
+            background-size: cover;
+            background-position: center;
+            opacity: 0;
+            transform: scale(1.03);
+            transition: opacity var(--transition-slow), filter var(--transition-slow);
+            filter: saturate(1.04) brightness(0.78);
+        }
+        #custom-bg-image {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            opacity: 0;
+            transition: opacity var(--transition-slow);
+        }
+        body.has-image-bg #custom-bg-image {
+            opacity: 1;
+        }
+        body.has-image-bg #custom-bg {
+            opacity: 1;
+        }
+        #vignette-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 42%, transparent 42%, rgba(0,0,0,var(--vignette-strength)) 100%);
+        }
+        body.has-image-bg #liquid-bg {
+            opacity: 0.18;
+        }
         #liquid-bg {
             position: fixed;
             top: 0;
             left: 0;
             width: 100%;
             height: 100%;
-            z-index: 0;
+            z-index: 1;
             pointer-events: none;
             opacity: 1;
             transition: opacity var(--transition-slow);
         }
         #app-shell {
             position: relative;
-            z-index: 1;
+            z-index: 2;
             display: flex;
             width: 100%;
             height: 100%;
@@ -140,13 +192,20 @@
             flex-direction: column;
             padding: 20px 14px;
             gap: 6px;
-            background: var(--panel-bg);
-            backdrop-filter: blur(28px) saturate(1.4);
-            -webkit-backdrop-filter: blur(28px) saturate(1.4);
-            border-right: 1px solid var(--border-subtle);
-            box-shadow: var(--shadow-panel);
+            background:
+                linear-gradient(115deg, rgba(255,255,255,0.14), rgba(255,255,255,0.02) 42%, rgba(255,255,255,0.08)),
+                var(--liquid-panel-bg);
+            backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) brightness(1.08);
+            -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation)) brightness(1.08);
+            border-right: 1px solid rgba(255,255,255,0.20);
+            box-shadow: inset -1px 0 0 rgba(255,255,255,0.12), 0 8px 40px rgba(0, 0, 0, 0.20);
             z-index: 10;
             transition: background var(--transition-normal), border-color var(--transition-normal);
+            overflow: hidden;
+        }
+        #sidebar > * {
+            position: relative;
+            z-index: 1;
         }
         #sidebar .logo-area {
             padding: 0 8px 18px 8px;
@@ -240,6 +299,9 @@
         .page.active {
             display: flex;
         }
+        #page-settings {
+            padding-bottom: 96px;
+        }
         @keyframes pageIn {
             from {
                 opacity: 0;
@@ -277,8 +339,6 @@
             border-radius: 28px;
             border: 1.5px solid var(--input-border);
             background: var(--input-bg);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
             color: var(--text);
             font-size: 14px;
             outline: none;
@@ -313,8 +373,6 @@
             font-weight: 500;
             transition: all var(--transition-fast);
             white-space: nowrap;
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
         }
         .btn:hover {
             background: var(--btn-primary-hover);
@@ -373,10 +431,8 @@
             }
         }
         .sound-card {
-            background: var(--card-bg);
-            backdrop-filter: blur(14px) saturate(1.3);
-            -webkit-backdrop-filter: blur(14px) saturate(1.3);
-            border: 1px solid var(--border-subtle);
+            background: transparent;
+            border: 0;
             border-radius: var(--radius-lg);
             padding: 8px 10px 8px;
             display: flex;
@@ -386,17 +442,42 @@
             cursor: pointer;
             position: relative;
             overflow: hidden;
-            box-shadow: var(--shadow-card);
-            min-height: 52px;
+            isolation: isolate;
+            box-shadow: none;
+            height: 68px;
+        }
+        .sound-card::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            border-radius: inherit;
+            pointer-events: none;
+            background:
+                linear-gradient(135deg, rgba(255,255,255,0.11), rgba(255,255,255,0.015) 46%, rgba(255,255,255,0.055)),
+                rgba(18, 24, 36, var(--glass-card-alpha));
+            border: 1px solid rgba(255,255,255,0.20);
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.18),
+                inset 0 -1px 0 rgba(255,255,255,0.05),
+                0 8px 18px rgba(0, 0, 0, 0.12);
+            backdrop-filter: url(#liquid-glass-filter);
+            -webkit-backdrop-filter: url(#liquid-glass-filter);
         }
         .sound-card:hover {
-            background: var(--card-hover);
-            border-color: var(--border-active);
             transform: translateY(-3px);
-            box-shadow: 0 12px 32px rgba(255, 105, 180, 0.2);
+        }
+        .sound-card:hover::after {
+            background:
+                linear-gradient(135deg, rgba(255,255,255,0.14), rgba(255,255,255,0.02) 46%, rgba(255,255,255,0.07)),
+                rgba(18, 24, 36, 0.11);
+            border-color: rgba(255,255,255,0.34);
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.22),
+                inset 0 -1px 0 rgba(255,255,255,0.06),
+                0 12px 28px rgba(0, 0, 0, 0.16);
         }
         .sound-card.downloaded {
-            background: var(--card-downloaded);
             opacity: 0.65;
             filter: grayscale(0.35);
         }
@@ -434,8 +515,6 @@
             gap: 6px;
             align-items: center;
             background: var(--card-bg);
-            backdrop-filter: blur(16px) saturate(1.4);
-            -webkit-backdrop-filter: blur(16px) saturate(1.4);
             border: 1px solid var(--border-subtle);
             border-radius: 28px;
             padding: 3px;
@@ -475,25 +554,36 @@
         }
         /* ── Card batch highlight ── */
         .sound-card.batch-selected {
+            box-shadow: none;
+        }
+        .sound-card.batch-selected::after {
             border-color: var(--primary-light);
             box-shadow: 0 0 0 2px rgba(255, 105, 180, 0.3), 0 8px 24px rgba(255, 105, 180, 0.15);
-            background: var(--proxy-card-selected);
+            background:
+                linear-gradient(135deg, rgba(255,255,255,0.14), rgba(255,255,255,0.025) 46%, rgba(255,255,255,0.07)),
+                rgba(255, 182, 193, 0.10);
         }
         .sound-card .card-title {
             font-weight: 600;
             font-size: 11px;
             color: var(--text);
+            text-shadow: 0 1px 8px rgba(0,0,0,0.45);
             line-height: 1.35;
             display: -webkit-box;
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
             overflow: hidden;
-            flex: 1;
+            flex: 0 0 30px;
+            min-height: 30px;
+            position: relative;
+            z-index: 1;
         }
         .sound-card .card-actions {
             display: flex;
             gap: 6px;
             align-items: center;
+            position: relative;
+            z-index: 1;
         }
         .sound-card .card-actions .icon-btn {
             width: 32px;
@@ -522,6 +612,7 @@
             position: absolute;
             top: 10px;
             right: 10px;
+            z-index: 2;
             width: 22px;
             height: 22px;
             border-radius: 50%;
@@ -537,6 +628,7 @@
             position: absolute;
             bottom: 0;
             left: 0;
+            z-index: 2;
             height: 3px;
             background: var(--progress-bar-fill);
             border-radius: 0 2px 2px 0;
@@ -557,7 +649,7 @@
         }
         /* ── Skeleton ── */
         .skeleton-card {
-            background: var(--card-bg);
+            background: var(--liquid-card-bg);
             border-radius: var(--radius-lg);
             padding: 8px 10px;
             display: flex;
@@ -691,14 +783,15 @@
         }
         /* ── Settings ── */
         .settings-section {
-            background: var(--card-bg);
-            backdrop-filter: blur(14px) saturate(1.3);
-            -webkit-backdrop-filter: blur(14px) saturate(1.3);
-            border: 1px solid var(--border-subtle);
+            background: rgba(255,255,255,0.055);
+            border: 1px solid rgba(255,255,255,0.20);
             border-radius: var(--radius-lg);
             padding: 20px 22px;
             margin-bottom: 16px;
             box-shadow: var(--shadow-card);
+            position: relative;
+            overflow: visible;
+            flex: 0 0 auto;
         }
         .settings-section h3 {
             font-size: 15px;
@@ -772,6 +865,10 @@
             background: var(--proxy-dot-red);
             box-shadow: 0 0 8px var(--proxy-dot-red);
         }
+        .proxy-node-row.selected {
+            background: var(--proxy-card-selected);
+            border: 1px solid var(--border-active);
+        }
         .setting-row {
             display: flex;
             align-items: center;
@@ -794,6 +891,31 @@
             font-size: 13px;
             text-align: center;
             outline: none;
+        }
+        .setting-row input[type="range"] {
+            width: 160px;
+            accent-color: var(--primary-light);
+        }
+        .setting-value {
+            min-width: 52px;
+            text-align: right;
+            font-size: 12px;
+            color: var(--text-muted);
+            font-variant-numeric: tabular-nums;
+        }
+        .background-preview {
+            width: 96px;
+            height: 54px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-subtle);
+            background: linear-gradient(135deg, rgba(255,182,193,0.3), rgba(135,206,235,0.25)), var(--bg-base);
+            background-size: cover;
+            background-position: center;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+            flex-shrink: 0;
+        }
+        #page-settings .row.gap-sm {
+            flex-wrap: wrap;
         }
         .setting-row input[type="number"]:focus {
             border-color: var(--input-focus);
@@ -830,10 +952,8 @@
         #bottombar {
             height: var(--bottombar-height);
             flex-shrink: 0;
-            background: var(--panel-bg);
-            backdrop-filter: blur(28px) saturate(1.4);
-            -webkit-backdrop-filter: blur(28px) saturate(1.4);
-            border-top: 1px solid var(--border-subtle);
+            background: var(--liquid-panel-bg);
+            border-top: 1px solid rgba(255,255,255,0.18);
             display: flex;
             align-items: center;
             padding: 0 20px;
@@ -842,6 +962,8 @@
             color: var(--text-muted);
             z-index: 10;
             transition: background var(--transition-normal);
+            position: relative;
+            overflow: hidden;
         }
         #bottombar .status-indicator {
             display: flex;
@@ -890,6 +1012,36 @@
             background: var(--context-menu-hover);
             color: var(--text);
         }
+        /* ── Modal / Overlay ── */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: var(--overlay-bg);
+            z-index: 10000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-content {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 24px;
+            backdrop-filter: blur(20px);
+            box-shadow: var(--shadow-panel);
+            color: var(--text);
+        }
+        .modal-input {
+            background: var(--input-bg);
+            border: 1px solid var(--input-border);
+            border-radius: 8px;
+            color: var(--text);
+            outline: none;
+        }
+        .modal-input:focus { border-color: var(--input-focus); }
+        .modal-input option { background: var(--bg-base); color: var(--text); }
+        .form-group label { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
         /* ── Toast ── */
         #toast-container {
             position: fixed;
@@ -965,7 +1117,14 @@
 <body>
 
     <!-- ═══════════ Liquid Glass Canvas Background ═══════════ -->
+    <div id="custom-bg"><img id="custom-bg-image" alt=""></div>
+    <div id="vignette-bg"></div>
     <canvas id="liquid-bg"></canvas>
+
+    <!-- ═══════════ Dynamic Liquid Glass SVG Filter ═══════════ -->
+    <svg width="0" height="0" style="position:absolute;left:-9999px;top:-9999px;overflow:hidden;pointer-events:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+        <defs id="liquid-glass-dynamic-defs"></defs>
+    </svg>
 
     <!-- ═══════════ Hidden SVG Sprite ═══════════ -->
     <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
@@ -1081,27 +1240,68 @@
                     <div style="margin-top:12px;">
                         <p style="font-weight:600;font-size:13px;margin-bottom:6px;">节点列表</p>
                         <div id="proxy-node-list">
-                            <div class="proxy-node-row">
-                                <span class="status-dot green"></span>
-                                <span>SOCKS5 127.0.0.1:10808</span>
-                                <span style="color:var(--proxy-dot-green);font-size:11px;">已连线</span>
-                                <div class="flex-spacer"></div>
-                                <button class="btn ghost small icon-btn-sm" title="菜单">⋮</button>
-                            </div>
+                            <!-- rendered dynamically -->
                         </div>
                     </div>
                     <div class="row gap-sm" style="margin-top:12px;">
-                        <button class="btn small">📤 分享</button>
-                        <button class="btn small accent" id="btn-add-proxy">+ 添加</button>
-                        <button class="btn small ghost">关闭</button>
+                        <button class="btn small" id="btn-add-proxy">+ 添加</button>
                     </div>
                 </div>
                 <div class="settings-section">
                     <h3>⚙ 其他设置</h3>
-                    <div class="setting-row"><label>下载目录</label><span style="font-size:12px;color:var(--text-muted);">/home/user/Downloads/MyInstants</span><button class="btn small ghost">更改</button></div>
+                    <div class="setting-row">
+                        <label>下载目录</label>
+                        <div class="row gap-sm">
+                            <span style="font-size:12px;color:var(--text-muted);max-width:360px;overflow:hidden;text-overflow:ellipsis;" id="setting-download-dir">MyInstants</span>
+                            <button class="btn small" id="btn-choose-download-dir">选择目录</button>
+                        </div>
+                    </div>
                     <div class="setting-row"><label>主题</label><button class="btn small" id="btn-theme-switch-settings">切换深色/浅色</button></div>
                     <div class="setting-row"><label>并发下载数</label><input type="number" value="3" min="1" max="10" id="input-concurrency"></div>
                     <div class="setting-row"><label>隐藏已下载</label><div class="toggle-switch" id="toggle-hide-downloaded"></div></div>
+                </div>
+                <div class="settings-section">
+                    <h3>🖼 自定义背景</h3>
+                    <div class="setting-row">
+                        <label>当前背景</label>
+                        <div class="row gap-sm">
+                            <div class="background-preview" id="background-preview"></div>
+                            <button class="btn small accent" id="btn-choose-bg">选择图片</button>
+                            <button class="btn small ghost" id="btn-clear-bg">清除</button>
+                        </div>
+                    </div>
+                    <p class="text-muted" id="background-path-label" style="margin-top:8px;word-break:break-all;">背景路径：未设置</p>
+                </div>
+                <div class="settings-section">
+                    <h3>🖼 液态玻璃</h3>
+                    <div class="setting-row">
+                        <label>毛玻璃模糊</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="glass-blur" min="8" max="48" step="1">
+                            <span class="setting-value" id="glass-blur-value">24px</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>玻璃透明度</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="glass-opacity" min="0.35" max="0.92" step="0.01">
+                            <span class="setting-value" id="glass-opacity-value">72%</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>玻璃饱和度</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="glass-saturation" min="1" max="2.2" step="0.05">
+                            <span class="setting-value" id="glass-saturation-value">1.45x</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>暗角强度</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="vignette-strength" min="0" max="0.85" step="0.01">
+                            <span class="setting-value" id="vignette-strength-value">28%</span>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1127,11 +1327,47 @@
         <div class="ctx-item" data-action="delete">🗑️ 删除</div>
     </div>
 
+    <!-- ═══════════ Proxy Modal ═══════════ -->
+    <div id="proxy-modal-overlay" class="modal-overlay" style="display:none;">
+        <div class="modal-content" style="max-width:400px;">
+            <h3 style="margin:0 0 16px;">添加代理节点</h3>
+            <div class="form-group">
+                <label>类型</label>
+                <select id="proxy-type" class="modal-input" style="width:100%;padding:8px 10px;">
+                    <option value="socks5">SOCKS5</option>
+                    <option value="http">HTTP</option>
+                    <option value="https">HTTPS</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin-top:12px;">
+                <label>主机地址</label>
+                <input type="text" id="proxy-host" class="modal-input" value="127.0.0.1" placeholder="127.0.0.1" style="width:100%;padding:8px 10px;">
+            </div>
+            <div class="form-group" style="margin-top:12px;">
+                <label>端口</label>
+                <input type="number" id="proxy-port" class="modal-input" value="10808" placeholder="10808" style="width:100%;padding:8px 10px;">
+            </div>
+            <div style="margin-top:12px;">
+                <button class="btn small" onclick="ProxyModal.confirm()">✅ 确认添加</button>
+                <button class="btn small ghost" onclick="ProxyModal.close()">取消</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ═══════════ Toast Container ═══════════ -->
     <div id="toast-container"></div>
 
     <!-- ═══════════ SCRIPTS ═══════════ -->
+    <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
     <script>
+        // Minimal fallback only. Prefer Qt's bundled qrc:///qtwebchannel/qwebchannel.js above.
+        // Copyright (C) 2016 The Qt Company Ltd.
+        var QWebChannelMessageTypes={signal:1,propertyUpdate:2,init:3,idle:4,debug:5,invokeMethod:6,connectToSignal:7,disconnectFromSignal:8,setProperty:9,response:10};
+        var FallbackQWebChannel=function(transport,initCallback){if(typeof transport!=='object'||typeof transport.send!=='function'){throw new Error('QWebChannel: invalid transport');}
+        var channel=this;this.transport=transport;this.transport.send(JSON.stringify([QWebChannelMessageTypes.init]));this.execCallbacks={};this.objects={};this.exec_id=0;this.lastSignalIndex=0;this.lastPropertyUpdateIndex=0;this.connectionInfos=[];var initCB=initCallback;this.transport.onmessage=function(message){try{var data=JSON.parse(message.data);}catch(e){return;}
+        switch(data[0]){case QWebChannelMessageTypes.signal:channel.handleSignal(data[1],data[2]);break;case QWebChannelMessageTypes.response:channel.handleResponse(data[1],data[2]);break;case QWebChannelMessageTypes.propertyUpdate:channel.handlePropertyUpdate(data[1]);break;case QWebChannelMessageTypes.init:if(typeof initCB==='function'){initCB(channel);initCB=null;}break;}}};
+        FallbackQWebChannel.prototype={send:function(data){this.transport.send(JSON.stringify(data))},exec:function(data,callback){if(!callback){this.send(data);return;}
+        var cb={callback:callback};this.execCallbacks[this.exec_id]=cb;data.push(this.exec_id);this.send(data);this.exec_id++;},handleSignal:function(object,signalData){var objectName=signalData[0];var signalName=signalData[1];var args=signalData.slice(2);var connInfos=this.connectionInfos;for(var i=0;i<connInfos.length;i++){if(connInfos[i].objectName===objectName&&connInfos[i].signalName===signalName){connInfos[i].signalCallback.apply(connInfos[i].scope,args);}}},handleResponse:function(object,responseData){var callback=responseData[1];var error=responseData[2];var result=responseData[3];var cb=this.execCallbacks[callback];if(cb){delete this.execCallbacks[callback];if(error){cb.callback(error,result);}else{cb.callback(null,result);}}},handlePropertyUpdate:function(object,propertyData){var objectName=propertyData[0];var propertyUpdates=propertyData[1];var object=this.objects[objectName];if(object){for(var prop in propertyUpdates){object[prop]=propertyUpdates[prop];}}}};
         (function() {
             // ──────────────────────────────────────
             // 0. Liquid Glass Background (Canvas 2D)
@@ -1215,82 +1451,236 @@
                 animId = requestAnimationFrame(animate);
             }
 
+            function stopLiquidAnimation() {
+                if (animId) {
+                    cancelAnimationFrame(animId);
+                    animId = null;
+                }
+            }
+
+            function startLiquidAnimation() {
+                if (!animId) animate();
+            }
+
             function initLiquidBG() {
                 resizeCanvas();
                 createBlobs();
-                if (animId) cancelAnimationFrame(animId);
-                animate();
+                stopLiquidAnimation();
+                startLiquidAnimation();
             }
             window.addEventListener('resize', () => { resizeCanvas();
                 createBlobs(); });
             document.addEventListener('visibilitychange', () => {
-                if (document.hidden) { cancelAnimationFrame(animId);
-                    animId = null; } else if (!animId) { animate(); }
+                if (document.hidden) {
+                    stopLiquidAnimation();
+                } else {
+                    startLiquidAnimation();
+                }
             });
+            window.addEventListener('blur', stopLiquidAnimation);
+            window.addEventListener('focus', startLiquidAnimation);
             // Re-init on theme change for color adaptation
             const _origInit = initLiquidBG;
             initLiquidBG = function() { _origInit();
                 createBlobs(); };
             initLiquidBG();
 
-            // NOTE: To upgrade to WebGL/Three.js liquid glass, replace the canvas
-            // block above with a Three.js scene using:
-            //   <script src="data:text/javascript;base64,..."> (three.min.js base64)
-            // or load the project-bundled three.min.js. The canvas #liquid-bg
-            // remains the render target. See archisvaze/liquid-glass for reference.
+            // Dynamic SVG liquid glass based on archisvaze/liquid-glass:
+            // generate a per-size displacement map and feed it into backdrop-filter.
+            const UI_BUILD = '2026-06-28-video-sink-overlay';
+            console.log('[UI_BUILD]', UI_BUILD);
+
+            const SURFACE_FNS = {
+                smooth(x) {
+                    return 0.5 + 0.5 * Math.cos(Math.PI * (x - 1));
+                },
+                convex(x) {
+                    return Math.sqrt(Math.max(0, 1 - x * x));
+                },
+                material(x) {
+                    const convex = Math.sqrt(Math.max(0, 1 - x * x));
+                    const concave = 1 - Math.pow(1 - x, 3);
+                    const t = 6 * x ** 5 - 15 * x ** 4 + 10 * x ** 3;
+                    return convex * (1 - t) + concave * t;
+                },
+            };
+
+            function calculateRefractionProfile(glassThickness, bezelWidth, heightFn, ior, samples = 128) {
+                const eta = 1 / ior;
+                function refract(nx, ny) {
+                    const dot = ny;
+                    const k = 1 - eta * eta * (1 - dot * dot);
+                    if (k < 0) return null;
+                    const sq = Math.sqrt(k);
+                    return [-(eta * dot + sq) * nx, eta - (eta * dot + sq) * ny];
+                }
+                const profile = new Float64Array(samples);
+                for (let i = 0; i < samples; i++) {
+                    const x = i / samples;
+                    const y = heightFn(x);
+                    const dx = x < 1 ? 0.0001 : -0.0001;
+                    const y2 = heightFn(x + dx);
+                    const deriv = (y2 - y) / dx;
+                    const mag = Math.sqrt(deriv * deriv + 1);
+                    const ref = refract(-deriv / mag, -1 / mag);
+                    profile[i] = ref ? ref[0] * ((y * bezelWidth + glassThickness) / ref[1]) : 0;
+                }
+                return profile;
+            }
+
+            function generateDisplacementMap(mapW, mapH, radius, bezelWidth, profile, maxDisp) {
+                const c = document.createElement('canvas');
+                c.width = mapW;
+                c.height = mapH;
+                const mapCtx = c.getContext('2d');
+                const img = mapCtx.createImageData(mapW, mapH);
+                const d = img.data;
+                for (let i = 0; i < d.length; i += 4) {
+                    d[i] = 128;
+                    d[i + 1] = 128;
+                    d[i + 2] = 0;
+                    d[i + 3] = 255;
+                }
+
+                const r = radius;
+                const rSq = r * r;
+                const r1Sq = (r + 1) ** 2;
+                const rBSq = Math.max(r - bezelWidth, 0) ** 2;
+                const wB = mapW - r * 2;
+                const hB = mapH - r * 2;
+                const sampleCount = profile.length;
+
+                for (let y1 = 0; y1 < mapH; y1++) {
+                    for (let x1 = 0; x1 < mapW; x1++) {
+                        const px = x1 < r ? x1 - r : x1 >= mapW - r ? x1 - r - wB : 0;
+                        const py = y1 < r ? y1 - r : y1 >= mapH - r ? y1 - r - hB : 0;
+                        const dSq = px * px + py * py;
+                        if (dSq > r1Sq || dSq < rBSq) continue;
+                        const dist = Math.sqrt(dSq);
+                        const fromSide = r - dist;
+                        const op = dSq < rSq ? 1 : 1 - (dist - Math.sqrt(rSq)) / (Math.sqrt(r1Sq) - Math.sqrt(rSq));
+                        if (op <= 0 || dist === 0) continue;
+                        const cos = px / dist;
+                        const sin = py / dist;
+                        const bi = Math.min(((fromSide / bezelWidth) * sampleCount) | 0, sampleCount - 1);
+                        const disp = profile[bi] || 0;
+                        const dX = (-cos * disp) / maxDisp;
+                        const dY = (-sin * disp) / maxDisp;
+                        const idx = (y1 * mapW + x1) * 4;
+                        d[idx] = (128 + dX * 127 * op + 0.5) | 0;
+                        d[idx + 1] = (128 + dY * 127 * op + 0.5) | 0;
+                    }
+                }
+                mapCtx.putImageData(img, 0, 0);
+                return c.toDataURL();
+            }
+
+            function generateSpecularMap(mapW, mapH, radius, bezelWidth, angle = Math.PI / 3) {
+                const c = document.createElement('canvas');
+                c.width = mapW;
+                c.height = mapH;
+                const mapCtx = c.getContext('2d');
+                const img = mapCtx.createImageData(mapW, mapH);
+                const d = img.data;
+                d.fill(0);
+
+                const r = radius;
+                const rSq = r * r;
+                const r1Sq = (r + 1) ** 2;
+                const rBSq = Math.max(r - bezelWidth, 0) ** 2;
+                const wB = mapW - r * 2;
+                const hB = mapH - r * 2;
+                const sv = [Math.cos(angle), Math.sin(angle)];
+
+                for (let y1 = 0; y1 < mapH; y1++) {
+                    for (let x1 = 0; x1 < mapW; x1++) {
+                        const px = x1 < r ? x1 - r : x1 >= mapW - r ? x1 - r - wB : 0;
+                        const py = y1 < r ? y1 - r : y1 >= mapH - r ? y1 - r - hB : 0;
+                        const dSq = px * px + py * py;
+                        if (dSq > r1Sq || dSq < rBSq) continue;
+                        const dist = Math.sqrt(dSq);
+                        const fromSide = r - dist;
+                        const op = dSq < rSq ? 1 : 1 - (dist - Math.sqrt(rSq)) / (Math.sqrt(r1Sq) - Math.sqrt(rSq));
+                        if (op <= 0 || dist === 0) continue;
+                        const cos = px / dist;
+                        const sin = -py / dist;
+                        const dot = Math.abs(cos * sv[0] + sin * sv[1]);
+                        const edge = Math.sqrt(Math.max(0, 1 - (1 - fromSide) ** 2));
+                        const coeff = dot * edge;
+                        const col = (255 * coeff) | 0;
+                        const alpha = (col * coeff * op) | 0;
+                        const idx = (y1 * mapW + x1) * 4;
+                        d[idx] = col;
+                        d[idx + 1] = col;
+                        d[idx + 2] = col;
+                        d[idx + 3] = alpha;
+                    }
+                }
+                mapCtx.putImageData(img, 0, 0);
+                return c.toDataURL();
+            }
+
+            let liquidGlassTimer = null;
+            let liquidGlassKey = '';
+
+            function rebuildLiquidGlassFilter() {
+                const defs = document.getElementById('liquid-glass-dynamic-defs');
+                const card = document.querySelector('.sound-card');
+                if (!defs || !card) return false;
+
+                const rect = card.getBoundingClientRect();
+                const mapW = Math.max(2, Math.round(rect.width));
+                const mapH = Math.max(2, Math.round(rect.height));
+                const rootStyle = getComputedStyle(document.documentElement);
+                const radius = Math.max(8, parseFloat(rootStyle.getPropertyValue('--radius-lg')) || 18);
+                const bezelW = Math.min(22, radius - 1, Math.min(mapW, mapH) / 2 - 1);
+                const key = `${mapW}x${mapH}:${radius}:${bezelW}`;
+                if (key === liquidGlassKey && defs.innerHTML) return true;
+
+                const profile = calculateRefractionProfile(72, bezelW, SURFACE_FNS.material, 1.72, 128);
+                const maxDisp = Math.max(...Array.from(profile).map(Math.abs)) || 1;
+                const dispUrl = generateDisplacementMap(mapW, mapH, radius, bezelW, profile, maxDisp);
+                const specUrl = generateSpecularMap(mapW, mapH, radius, bezelW * 2.4);
+                const scale = maxDisp * 0.58;
+                defs.innerHTML = `
+                    <filter id="liquid-glass-filter" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+                        <feGaussianBlur in="SourceGraphic" stdDeviation="0.8" result="blurred_source" />
+                        <feImage href="${dispUrl}" x="0" y="0" width="${mapW}" height="${mapH}" result="disp_map" />
+                        <feDisplacementMap in="blurred_source" in2="disp_map" scale="${scale}" xChannelSelector="R" yChannelSelector="G" result="displaced" />
+                        <feColorMatrix in="displaced" type="saturate" values="1.55" result="displaced_sat" />
+                        <feImage href="${specUrl}" x="0" y="0" width="${mapW}" height="${mapH}" result="spec_layer" />
+                        <feComposite in="displaced_sat" in2="spec_layer" operator="in" result="spec_masked" />
+                        <feComponentTransfer in="spec_layer" result="spec_faded">
+                            <feFuncA type="linear" slope="0.52" />
+                        </feComponentTransfer>
+                        <feBlend in="spec_masked" in2="displaced" mode="normal" result="with_sat" />
+                        <feBlend in="spec_faded" in2="with_sat" mode="normal" />
+                    </filter>`;
+                liquidGlassKey = key;
+                console.log('[LiquidGlass] rebuilt', { width: mapW, height: mapH, radius, bezelW, scale });
+                console.log('[LiquidGlass] sidebar backdrop', getComputedStyle(document.getElementById('sidebar')).backdropFilter || getComputedStyle(document.getElementById('sidebar')).webkitBackdropFilter);
+                return true;
+            }
+
+            function scheduleLiquidGlassRebuild(delay = 0) {
+                clearTimeout(liquidGlassTimer);
+                liquidGlassTimer = setTimeout(rebuildLiquidGlassFilter, delay);
+            }
+
+            window.addEventListener('resize', () => {
+                liquidGlassKey = '';
+                scheduleLiquidGlassRebuild(120);
+            });
 
             // ──────────────────────────────────────
             // 1. Bridge — QWebChannel + Mock Fallback
             // ──────────────────────────────────────
-            const USE_MOCK = (typeof QWebChannel === 'undefined' && typeof qt === 'undefined');
             let backend = null;
 
-            const MockBackend = {
+            // NoBackend — returns empty data when no real backend is connected
+            const NoBackend = {
                 _listeners: {},
-                _mockSounds: [],
-                _mockLocalFiles: [],
-                _mockProxies: [
-                    { id: 'p1', type: 'SOCKS5', host: '127.0.0.1', port: 10808, status: 'connected' },
-                    { id: 'p2', type: 'SOCKS5', host: '192.168.1.100', port: 10809, status: 'unavailable' },
-                ],
-                _activeProxyId: 'p1',
-                _settings: { downloadDir: '/home/user/Downloads/MyInstants', theme: 'dark',
-                    concurrency: 3, hideDownloaded: false, proxyMode: 'disabled', ipv6: false,
-                    autoswitch: false },
-                _downloadedIds: new Set(),
-                _searchCache: [],
-
-                constructor() {
-                    const prefixes = ['Bruh', 'Vine boom', 'Fart', 'Wow', 'Sad trombone', 'Crickets',
-                        'Applause', 'Gunshot', 'Scream', 'Bonk', 'Rizz', 'Skibidi', 'Mog', 'Based',
-                        'Cringe'
-                    ];
-                    for (let i = 0; i < 47; i++) {
-                        const p = prefixes[i % prefixes.length];
-                        const n = i < prefixes.length ? p : `${p} ${Math.floor(i/prefixes.length)+1}`;
-                        this._mockSounds.push({
-                            id: 's' + i,
-                            title: n + '.mp3',
-                            duration: 1 + Math.random() * 8,
-                            size: Math.floor(5000 + Math.random() * 200000),
-                            source: 'myinstants.com',
-                            downloaded: i < 8
-                        });
-                        if (i < 8) this._downloadedIds.add('s' + i);
-                    }
-                    for (let i = 0; i < 8; i++) {
-                        const s = this._mockSounds[i];
-                        this._mockLocalFiles.push({
-                            id: s.id,
-                            filename: s.title,
-                            size: s.size,
-                            date: new Date(Date.now() - i * 86400000 - Math.random() * 7 *
-                                86400000).toISOString().slice(0, 10),
-                            path: `/home/user/Downloads/MyInstants/${s.title}`
-                        });
-                    }
-                    this._searchCache = [...this._mockSounds];
-                },
+                _settings: {},
 
                 _emit(eventName, data) {
                     const cbs = this._listeners[eventName] || [];
@@ -1301,77 +1691,75 @@
                     this._listeners[eventName].push(cb);
                 },
 
-                async search(query, page = 1, pageSize = 25) {
-                    await this._delay(300);
-                    let results = this._mockSounds.filter(s => s.title.toLowerCase().includes((query ||
-                        '').toLowerCase()));
-                    if (this._settings.hideDownloaded) results = results.filter(s => !this._downloadedIds
-                        .has(s.id));
-                    const total = results.length;
-                    const start = (page - 1) * pageSize;
-                    const items = results.slice(start, start + pageSize).map(s => ({ ...s,
-                        downloaded: this._downloadedIds.has(s.id) }));
-                    return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
-                },
-                async getPage(page, pageSize = 25) { return this.search('', page, pageSize); },
-                async playSound(idOrPath) {
-                    this._emit('onPlaybackFinished', { id: idOrPath });
-                    return { ok: true };
-                },
-                async download(id, title) {
-                    this._emit('onDownloadProgress', { title, percent: 0, speed: '0 KB/s' });
-                    for (let p = 10; p <= 100; p += 20) {
-                        await this._delay(250);
-                        this._emit('onDownloadProgress', { title, percent: p, speed: `${(200+p*10)} KB/s` });
-                    }
-                    this._downloadedIds.add(id);
-                    const path = `/home/user/Downloads/MyInstants/${title}`;
-                    this._mockLocalFiles.push({ id, filename: title, size: 45000, date: new Date()
-                            .toISOString().slice(0, 10), path });
-                    this._emit('onDownloadComplete', { title, success: true, path });
-                    return { success: true, path };
-                },
-                async batchDownload(ids) {
-                    for (const id of ids) {
-                        const s = this._mockSounds.find(s => s.id === id);
-                        if (s) await this.download(id, s.title);
-                    }
-                    this._emit('onQueueUpdate', { completed: ids.length, total: ids.length, failed: 0 });
-                    return { ok: true };
-                },
-                async getLocalFiles() { await this._delay(150);
-                    return [...this._mockLocalFiles]; },
-                async deleteFile(id) {
-                    this._mockLocalFiles = this._mockLocalFiles.filter(f => f.id !== id);
-                    this._downloadedIds.delete(id);
-                    return { ok: true };
-                },
-                async renameFile(id, newName) {
-                    const f = this._mockLocalFiles.find(f => f.id === id);
-                    if (f) f.filename = newName;
-                    return { ok: true };
-                },
-                async openFolder(path) { return { ok: true }; },
-                async getProxyList() { return [...this._mockProxies]; },
-                async addProxy(proxy) { this._mockProxies.push(proxy);
-                    return { ok: true }; },
-                async removeProxy(id) { this._mockProxies = this._mockProxies.filter(p => p.id !== id);
-                    return { ok: true }; },
-                async setActiveProxy(id) { this._activeProxyId = id;
-                    this._emit('onProxyStatusChanged', { id, status: 'connected' });
-                    return { ok: true }; },
-                async saveSettings(settings) { Object.assign(this._settings, settings);
-                    return { ok: true }; },
-                async switchTheme(theme) { this._settings.theme = theme;
-                    return { ok: true }; },
-                _delay(ms) { return new Promise(r => setTimeout(r, ms)); },
+                async search(query, page, pageSize) { return { items: [], total: 0, page, pageSize, totalPages: 0 }; },
+                async getPage(page, pageSize) { return { items: [], total: 0, page, pageSize, totalPages: 0 }; },
+                async playSound(id) { console.warn('[NoBackend] playSound not available'); return {}; },
+                async download(id, title) { console.warn('[NoBackend] download not available'); return {}; },
+                async batchDownload(ids) { console.warn('[NoBackend] batchDownload not available'); return {}; },
+                async getLocalFiles() { return []; },
+                async deleteFile(id) { return {}; },
+                async renameFile(id, newName) { return {}; },
+                async openFolder(path) { return {}; },
+                async getProxyList() { return []; },
+                async getSettings() { return {}; },
+                async addProxy(proxy) { return {}; },
+                async removeProxy(id) { return {}; },
+                async setActiveProxy(id) { return {}; },
+                async testProxy(id) { return { id, status: 'error', latencyMs: null }; },
+                async saveSettings(settings) { return {}; },
+                async switchTheme(theme) { return {}; },
+                async chooseDownloadDir() { return { path: '', confirmed: false }; },
+                async setCustomBackground(path) { return {}; },
+                async chooseCustomBackground() { return { path: '' }; },
             };
-            MockBackend.constructor();
+
+            function createBackendFacade(raw) {
+                const call = (method, args = []) => new Promise((resolve, reject) => {
+                    try {
+                        if (!raw || typeof raw[method] !== 'function') {
+                            reject(new Error(`Backend method not available: ${method}`));
+                            return;
+                        }
+                        raw[method](...args, resolve);
+                    } catch (e) {
+                        reject(e);
+                    }
+                });
+                return {
+                    _raw: raw,
+                    onDownloadProgress: raw.onDownloadProgress,
+                    onDownloadComplete: raw.onDownloadComplete,
+                    onQueueUpdate: raw.onQueueUpdate,
+                    onProxyStatusChanged: raw.onProxyStatusChanged,
+                    onPlaybackFinished: raw.onPlaybackFinished,
+                    onError: raw.onError,
+                    search: (query, page, pageSize) => call('search', [query, page, pageSize]),
+                    getPage: (page, pageSize) => call('getPage', [page, pageSize]),
+                    playSound: (soundId, url = '') => call('playSound', [soundId, url]),
+                    download: (soundId, title, url) => call('download', [soundId, title, url]),
+                    batchDownload: (ids) => call('batchDownload', [JSON.stringify(ids)]),
+                    getLocalFiles: () => call('getLocalFiles'),
+                    deleteFile: (fileId, filePath = '') => call('deleteFile', [fileId, filePath]),
+                    renameFile: (fileId, filePath = '', newName = '') => call('renameFile', [fileId, filePath, newName]),
+                    openFolder: (filePath) => call('openFolder', [filePath]),
+                    getProxyList: () => call('getProxyList'),
+                    addProxy: (configJson) => call('addProxy', [configJson]),
+                    removeProxy: (proxyId) => call('removeProxy', [proxyId]),
+                    setActiveProxy: (proxyId) => call('setActiveProxy', [proxyId]),
+                    testProxy: (proxyId) => call('testProxy', [proxyId]),
+                    saveSettings: (settings) => call('saveSettings', [JSON.stringify(settings)]),
+                    switchTheme: (theme) => call('switchTheme', [theme]),
+                    chooseDownloadDir: () => call('chooseDownloadDir'),
+                    setCustomBackground: (path) => call('setCustomBackground', [path]),
+                    chooseCustomBackground: () => call('chooseCustomBackground'),
+                };
+            }
 
             function initBridge() {
-                if (USE_MOCK) {
-                    console.log('[Bridge] Using MOCK backend (no QWebChannel detected)');
-                    backend = MockBackend;
+                const isQWebChannel = typeof qt !== 'undefined' && typeof qt.webChannelTransport !== 'undefined';
+                if (!isQWebChannel) {
+                    console.warn('[Bridge] No QWebChannel — using NoBackend (empty data)');
+                    backend = NoBackend;
                     // Wire up mock event listeners
                     ['onDownloadProgress', 'onDownloadComplete', 'onQueueUpdate', 'onProxyStatusChanged',
                         'onPlaybackFinished', 'onError'
@@ -1383,15 +1771,22 @@
                     return;
                 }
                 try {
-                    new QWebChannel(qt.webChannelTransport, function(channel) {
-                        backend = channel.objects.backend;
+                    const QWebChannelCtor = window.QWebChannel || window.FallbackQWebChannel;
+                    if (typeof QWebChannelCtor !== 'function') {
+                        throw new Error('QWebChannel constructor is not available');
+                    }
+                    new QWebChannelCtor(qt.webChannelTransport, function(channel) {
+                        if (!channel.objects || !channel.objects.backend) {
+                            throw new Error('backend object was not exposed by QWebChannel');
+                        }
+                        backend = createBackendFacade(channel.objects.backend);
                         window.backend = backend;
                         console.log('[Bridge] QWebChannel connected');
                         document.dispatchEvent(new CustomEvent('backend-ready'));
                     });
                 } catch (e) {
-                    console.warn('[Bridge] QWebChannel failed, falling back to mock:', e.message);
-                    backend = MockBackend;
+                    console.warn('[Bridge] QWebChannel failed, falling back to NoBackend:', e.message);
+                    backend = NoBackend;
                     window.backend = backend;
                     ['onDownloadProgress', 'onDownloadComplete', 'onQueueUpdate', 'onProxyStatusChanged',
                         'onPlaybackFinished', 'onError'
@@ -1413,14 +1808,19 @@
                     proxyMode: 'disabled',
                     ipv6: false,
                     autoswitch: false,
-                    downloadDir: '/home/user/Downloads/MyInstants',
+                    downloadDir: 'MyInstants',
+                    downloadDirConfirmed: false,
                     concurrency: 3,
                     hideDownloaded: false,
+                    customBgPath: '',
+                    glassBlur: 24,
+                    glassOpacity: 0.72,
+                    glassSaturation: 1.45,
+                    vignetteStrength: 0.28,
                 },
                 proxyStatus: { id: 'p1', status: 'connected' },
                 queueInfo: { completed: 0, total: 0, failed: 0 },
                 selectedForBatch: new Set(),
-
                 navigate(page) {
                     this.currentPage = page;
                     document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
@@ -1444,6 +1844,73 @@
                 },
                 toggleTheme() { this.setTheme(this.theme === 'dark' ? 'light' : 'dark'); },
 
+                applySettings(settings = {}) {
+                    Object.assign(this.settings, settings);
+                    this.setTheme(this.settings.theme || this.theme);
+                    this.applyBackground();
+                    this.applyGlass();
+                },
+
+                fileUrl(path) {
+                    if (!path) return '';
+                    const normalized = String(path).replace(/[\\]+/g, '/');
+                    if (/^(file|https?):/i.test(normalized)) return encodeURI(normalized);
+                    if (/^[A-Za-z]:\//.test(normalized)) return encodeURI('file:///' + normalized);
+                    return encodeURI('file://' + (normalized.startsWith('/') ? normalized : '/' + normalized));
+                },
+
+                displayPath(path) {
+                    return String(path || '').replace(/[\\]+/g, '/');
+                },
+
+                applyBackground() {
+                    const bg = document.getElementById('custom-bg');
+                    const bgImage = document.getElementById('custom-bg-image');
+                    const preview = document.getElementById('background-preview');
+                    const label = document.getElementById('background-path-label');
+                    const path = this.settings.customBgPath || '';
+                    const src = path ? this.fileUrl(path) : '';
+                    if (bg) bg.style.backgroundImage = `radial-gradient(circle at 18% 12%, rgba(255, 182, 193, 0.24), transparent 32%), radial-gradient(circle at 82% 20%, rgba(135, 206, 235, 0.22), transparent 30%), var(--bg-base)`;
+                    if (bgImage) {
+                        if (src) {
+                            bgImage.src = src;
+                        } else {
+                            bgImage.removeAttribute('src');
+                        }
+                    }
+                    if (preview) preview.style.backgroundImage = src ? `url(${JSON.stringify(src)})` : '';
+                    if (label) label.textContent = path ? `背景路径：${this.displayPath(path)}` : '背景路径：未设置';
+                    document.body.classList.toggle('has-image-bg', !!path);
+                },
+
+                applyGlass() {
+                    const blur = Number(this.settings.glassBlur ?? 24);
+                    const opacity = Number(this.settings.glassOpacity ?? 0.72);
+                    const saturation = Number(this.settings.glassSaturation ?? 1.45);
+                    const vignette = Number(this.settings.vignetteStrength ?? 0.28);
+                    const cardAlpha = Math.max(0.035, Math.min(0.16, opacity * 0.11));
+                    const panelAlpha = Math.max(0.14, Math.min(0.45, opacity * 0.42));
+                    const root = document.documentElement;
+                    root.style.setProperty('--glass-blur', `${blur}px`);
+                    root.style.setProperty('--glass-opacity', String(opacity));
+                    root.style.setProperty('--glass-saturation', String(saturation));
+                    root.style.setProperty('--glass-card-alpha', String(cardAlpha));
+                    root.style.setProperty('--glass-panel-alpha', String(panelAlpha));
+                    root.style.setProperty('--vignette-strength', String(vignette));
+                    const blurInput = document.getElementById('glass-blur');
+                    const opacityInput = document.getElementById('glass-opacity');
+                    const saturationInput = document.getElementById('glass-saturation');
+                    const vignetteInput = document.getElementById('vignette-strength');
+                    if (blurInput) blurInput.value = blur;
+                    if (opacityInput) opacityInput.value = opacity;
+                    if (saturationInput) saturationInput.value = saturation;
+                    if (vignetteInput) vignetteInput.value = vignette;
+                    document.getElementById('glass-blur-value') && (document.getElementById('glass-blur-value').textContent = `${blur}px`);
+                    document.getElementById('glass-opacity-value') && (document.getElementById('glass-opacity-value').textContent = `${Math.round(opacity * 100)}%`);
+                    document.getElementById('glass-saturation-value') && (document.getElementById('glass-saturation-value').textContent = `${saturation.toFixed(2)}x`);
+                    document.getElementById('vignette-strength-value') && (document.getElementById('vignette-strength-value').textContent = `${Math.round(vignette * 100)}%`);
+                },
+
                 updateQueueInfo(info) {
                     if (info) Object.assign(this.queueInfo, info);
                     const el = document.getElementById('queue-info');
@@ -1452,13 +1919,16 @@
                             .failed > 0 ? ` (失败:${this.queueInfo.failed})` : '');
                 },
 
-                setProxyStatus(id, status) {
-                    this.proxyStatus = { id, status };
+                setProxyStatus(dataOrId, status) {
+                    const data = typeof dataOrId === 'object' ? dataOrId : { id: dataOrId, status };
+                    this.proxyStatus = data;
                     const dot = document.getElementById('proxy-status-dot');
                     const txt = document.getElementById('proxy-status-text');
-                    if (dot) { dot.className = 'status-dot-sm ' + (status === 'connected' ? 'green' :
+                    if (dot) { dot.className = 'status-dot-sm ' + (data.status === 'connected' ? 'green' :
                             'red'); }
-                    if (txt) txt.textContent = status === 'connected' ? '已连线' : '不可用';
+                    if (txt) txt.textContent = data.status === 'connected'
+                        ? `代理成功${data.latencyMs ? ` ${data.latencyMs}ms` : ''}`
+                        : '代理不可用';
                 },
 
                 showToast(msg, duration = 2500) {
@@ -1478,18 +1948,26 @@
                 currentQuery: '',
                 currentPage: 1,
                 totalPages: 1,
+                highestLoadedPage: 1,
+                hasMore: true,
                 items: [],
                 loading: false,
 
                 async search(query, page = 1) {
                     this.loading = true;
+                    if (query !== this.currentQuery || page === 1) {
+                        this.highestLoadedPage = 1;
+                        this.hasMore = true;
+                    }
                     this.currentQuery = query;
                     this.currentPage = page;
                     this.renderSkeletons();
                     try {
                         const res = await backend.search(query, page, 25);
                         this.items = res.items || [];
-                        this.totalPages = res.totalPages || 1;
+                        this.hasMore = res.hasMore !== false && this.items.length > 0;
+                        this.highestLoadedPage = Math.max(this.highestLoadedPage || 1, page + (this.hasMore ? 1 : 0));
+                        this.totalPages = Math.max(res.totalPages || 1, this.highestLoadedPage);
                         this.currentPage = res.page || page;
                         this.renderCards();
                         this.renderPagination();
@@ -1527,7 +2005,7 @@
                             '<div style="grid-column:1/-1;text-align:center;padding:60px;color:var(--text-muted);">没有找到声音</div>';
                         return;
                     }
-                    this.items.forEach(sound => {
+	                    this.items.forEach(sound => {
                         const card = document.createElement('div');
                         card.className = 'sound-card' + (sound.downloaded ? ' downloaded' : '') + (App.selectedForBatch.has(sound.id) ? ' batch-selected' : '');
                         card.dataset.id = sound.id;
@@ -1560,15 +2038,16 @@
                                 this._playSound(sound);
                             }
                         });
-                        grid.appendChild(card);
-                    });
-                    this._updateBatchBtn();
-                },
+	                        grid.appendChild(card);
+	                    });
+	                    this._updateBatchBtn();
+	                    scheduleLiquidGlassRebuild(0);
+	                },
 
                 renderPagination() {
                     const container = document.getElementById('browse-pagination');
                     container.innerHTML = '';
-                    if (this.totalPages <= 1) return;
+                    if (this.totalPages <= 1 && !this.hasMore && this.currentPage <= 1) return;
                     const maxShow = 7;
                     let start = Math.max(1, this.currentPage - Math.floor(maxShow / 2));
                     let end = Math.min(this.totalPages, start + maxShow - 1);
@@ -1590,7 +2069,7 @@
                     const nextBtn = document.createElement('button');
                     nextBtn.className = 'page-btn';
                     nextBtn.textContent = '›';
-                    nextBtn.disabled = this.currentPage >= this.totalPages;
+                    nextBtn.disabled = !this.hasMore && this.currentPage >= this.totalPages;
                     nextBtn.addEventListener('click', () => this.search(this.currentQuery, this.currentPage +
                         1));
                     container.appendChild(nextBtn);
@@ -1604,6 +2083,16 @@
                 async _downloadSound(sound, cardEl) {
                     const progBar = cardEl.querySelector('.progress-mini');
                     try {
+                        if (!App.settings.downloadDirConfirmed) {
+                            const chosen = await backend.chooseDownloadDir();
+                            if (!chosen?.confirmed) {
+                                App.showToast('已取消下载');
+                                return;
+                            }
+                            App.settings.downloadDir = chosen.path;
+                            App.settings.downloadDirConfirmed = true;
+                            SettingsPage.refresh();
+                        }
                         const origConnect = backend.onDownloadProgress?.connect;
                         if (origConnect) {
                             backend.onDownloadProgress.connect((data) => {
@@ -1713,14 +2202,14 @@
                 },
                 async _deleteFile(f) {
                     if (!confirm(`确定删除 "${f.filename}"？`)) return;
-                    try { await backend.deleteFile(f.id);
+                    try { await backend.deleteFile(f.id, f.path || '');
                         App.showToast('已删除');
                         this.refresh(); } catch (e) { App.showToast('删除失败'); }
                 },
                 async _renameFile(f) {
                     const newName = prompt('新文件名:', f.filename);
                     if (!newName || newName === f.filename) return;
-                    try { await backend.renameFile(f.id, newName);
+                    try { await backend.renameFile(f.id, f.path || '', newName);
                         App.showToast('已重命名');
                         this.refresh(); } catch (e) { App.showToast('重命名失败'); }
                 },
@@ -1734,7 +2223,8 @@
             // 5. Settings Page
             // ──────────────────────────────────────
             const SettingsPage = {
-                refresh() {
+                _proxies: [],
+                async refresh() {
                     document.querySelectorAll('.proxy-option').forEach(el => {
                         el.classList.toggle('selected', el.dataset.proxyMode === App.settings
                             .proxyMode);
@@ -1742,14 +2232,81 @@
                     document.getElementById('chk-ipv6').checked = App.settings.ipv6;
                     document.getElementById('chk-autoswitch').checked = App.settings.autoswitch;
                     document.getElementById('input-concurrency').value = App.settings.concurrency;
+                    const dir = document.getElementById('setting-download-dir');
+                    if (dir) dir.textContent = App.settings.downloadDir || 'MyInstants';
                     const toggle = document.getElementById('toggle-hide-downloaded');
                     if (toggle) toggle.classList.toggle('on', App.settings.hideDownloaded);
+                    App.applyBackground();
+                    App.applyGlass();
+                    // Fetch proxy list from backend
+                    try {
+                        this._proxies = await backend.getProxyList() || [];
+                    } catch(e) { this._proxies = []; }
+                    this._renderProxyList();
+                },
+                _renderProxyList() {
+                    const container = document.getElementById('proxy-node-list');
+                    container.innerHTML = '';
+                    if (this._proxies.length === 0) {
+                        container.innerHTML = '<p style="color:var(--text-muted);font-size:12px;padding:8px;">尚未添加代理节点</p>';
+                        return;
+                    }
+                    this._proxies.forEach(p => {
+                        const row = document.createElement('div');
+                        row.className = 'proxy-node-row' + (p.id === App.settings.activeProxyId ? ' selected' : '');
+                        row.style.cursor = 'pointer';
+                        const isActive = p.id === App.settings.activeProxyId;
+                        const isOk = p.status === 'connected';
+                        const statusText = isOk ? `成功${p.latencyMs ? ` ${p.latencyMs}ms` : ''}` : (p.status === 'error' ? '失败' : '未测试');
+                        row.innerHTML = `
+                            <span class="status-dot ${isOk ? 'green' : 'red'}"></span>
+                            <span>${(p.type||'SOCKS5').toUpperCase()} ${p.host||'127.0.0.1'}:${p.port||10808}</span>
+                            <span title="${this._esc(p.error || '')}" style="color:${isOk?'var(--proxy-dot-green)':'var(--proxy-dot-red)'};font-size:11px;">${statusText}</span>
+                            <div class="flex-spacer"></div>
+                            <button class="btn ghost small btn-test-proxy" title="测试" data-id="${p.id}">测试</button>
+                            <button class="btn ghost small icon-btn-sm btn-del-proxy" title="删除" data-id="${p.id}" style="opacity:0.5;">✕</button>
+                        `;
+                        // Click to set active
+                        row.addEventListener('click', (e) => {
+                            if (e.target.closest('.btn-del-proxy') || e.target.closest('.btn-test-proxy')) return;
+                            if (p.id === App.settings.activeProxyId) return;
+                            backend.setActiveProxy(p.id);
+                            App.settings.activeProxyId = p.id;
+                            App.showToast(`切换到 ${p.type} ${p.host}:${p.port}`);
+                            this._renderProxyList();
+                        });
+                        row.querySelector('.btn-test-proxy').addEventListener('click', async (e) => {
+                            e.stopPropagation();
+                            try {
+                                const res = await backend.testProxy(p.id);
+                                App.showToast(res.status === 'connected' ? `代理成功 ${res.latencyMs || 0}ms` : '代理失败');
+                                await this.refresh();
+                            } catch(e) { App.showToast('测试失败'); }
+                        });
+                        // Delete
+                        row.querySelector('.btn-del-proxy').addEventListener('click', async (e) => {
+                            e.stopPropagation();
+                            try {
+                                await backend.removeProxy(p.id);
+                                App.showToast('已删除代理节点');
+                                this.refresh();
+                            } catch(e) { App.showToast('删除失败'); }
+                        });
+                        container.appendChild(row);
+                    });
                 },
                 async saveSetting(key, value) {
                     App.settings[key] = value;
+                    if (['customBgPath'].includes(key)) {
+                        App.applyBackground();
+                    }
+                    if (['glassBlur', 'glassOpacity', 'glassSaturation', 'vignetteStrength'].includes(key)) {
+                        App.applyGlass();
+                    }
                     try { await backend.saveSettings(App.settings); } catch (e) {}
                     if (key === 'hideDownloaded') BrowsePage.refresh();
                 },
+                _esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; },
             };
 
             // ──────────────────────────────────────
@@ -1787,6 +2344,26 @@
                 },
             };
 
+            // 6b. Proxy Modal
+            // ──────────────────────────────────────
+            window.ProxyModal = {
+                el: document.getElementById('proxy-modal-overlay'),
+                open() { this.el.style.display = 'flex'; },
+                close() { this.el.style.display = 'none'; },
+                async confirm() {
+                    const type = document.getElementById('proxy-type').value;
+                    const host = document.getElementById('proxy-host').value.trim();
+                    const port = parseInt(document.getElementById('proxy-port').value);
+                    if (!host || !port) { App.showToast('请填写完整的主机和端口'); return; }
+                    try {
+                        const res = await backend.addProxy(JSON.stringify({ type, host, port }));
+                        App.showToast(res?.status === 'connected' ? `代理添加成功 ${res.latencyMs || 0}ms` : '代理添加失败，已保存节点');
+                        this.close();
+                        SettingsPage.refresh();
+                    } catch(e) { App.showToast('❌ 添加失败: ' + e.message); }
+                },
+            };
+
             // ──────────────────────────────────────
             // 7. Event Wiring
             // ──────────────────────────────────────
@@ -1818,6 +2395,16 @@
                 document.getElementById('btn-batch-download')?.addEventListener('click', async () => {
                     const ids = [...App.selectedForBatch];
                     if (ids.length === 0) return;
+                    if (!App.settings.downloadDirConfirmed) {
+                        const chosen = await backend.chooseDownloadDir();
+                        if (!chosen?.confirmed) {
+                            App.showToast('已取消下载');
+                            return;
+                        }
+                        App.settings.downloadDir = chosen.path;
+                        App.settings.downloadDirConfirmed = true;
+                        SettingsPage.refresh();
+                    }
                     App.showToast(`开始批量下载 ${ids.length} 个文件...`);
                     try {
                         await backend.batchDownload(ids);
@@ -1888,7 +2475,61 @@
                     SettingsPage.saveSetting('hideDownloaded', newVal);
                 });
                 document.getElementById('btn-add-proxy')?.addEventListener('click', () => {
-                    App.showToast('添加代理节点（功能待后端实现）');
+                    ProxyModal.open();
+                });
+                document.getElementById('btn-choose-download-dir')?.addEventListener('click', async () => {
+                    try {
+                        const res = await backend.chooseDownloadDir();
+                        if (!res?.confirmed) return;
+                        App.settings.downloadDir = res.path;
+                        App.settings.downloadDirConfirmed = true;
+                        await backend.saveSettings(App.settings).catch(() => {});
+                        SettingsPage.refresh();
+                        InventoryPage.refresh();
+                    } catch(e) { App.showToast('选择下载目录失败'); }
+                });
+                document.getElementById('btn-choose-bg')?.addEventListener('click', async () => {
+                    try {
+                        const res = await backend.chooseCustomBackground();
+                        if (!res?.path) return;
+                        App.settings.customBgPath = res.path;
+                        App.applyBackground();
+                        await SettingsPage.saveSetting('customBgPath', res.path);
+                        SettingsPage.refresh();
+                        App.showToast('已应用自定义背景');
+                    } catch(e) { App.showToast('选择背景失败'); }
+                });
+                document.getElementById('btn-clear-bg')?.addEventListener('click', async () => {
+                    await SettingsPage.saveSetting('customBgPath', '');
+                    SettingsPage.refresh();
+                });
+                document.getElementById('glass-blur')?.addEventListener('input', function() {
+                    App.settings.glassBlur = parseInt(this.value, 10);
+                    App.applyGlass();
+                });
+                document.getElementById('glass-blur')?.addEventListener('change', function() {
+                    SettingsPage.saveSetting('glassBlur', parseInt(this.value, 10));
+                });
+                document.getElementById('glass-opacity')?.addEventListener('input', function() {
+                    App.settings.glassOpacity = parseFloat(this.value);
+                    App.applyGlass();
+                });
+                document.getElementById('glass-opacity')?.addEventListener('change', function() {
+                    SettingsPage.saveSetting('glassOpacity', parseFloat(this.value));
+                });
+                document.getElementById('glass-saturation')?.addEventListener('input', function() {
+                    App.settings.glassSaturation = parseFloat(this.value);
+                    App.applyGlass();
+                });
+                document.getElementById('glass-saturation')?.addEventListener('change', function() {
+                    SettingsPage.saveSetting('glassSaturation', parseFloat(this.value));
+                });
+                document.getElementById('vignette-strength')?.addEventListener('input', function() {
+                    App.settings.vignetteStrength = parseFloat(this.value);
+                    App.applyGlass();
+                });
+                document.getElementById('vignette-strength')?.addEventListener('change', function() {
+                    SettingsPage.saveSetting('vignetteStrength', parseFloat(this.value));
                 });
                 // Context menu
                 document.addEventListener('click', (e) => {
@@ -1898,7 +2539,15 @@
                     item.addEventListener('click', () => ContextMenu.handleAction(item.dataset
                         .action));
                 });
-                // Backend events
+                // Keyboard shortcuts
+                document.addEventListener('keydown', (e) => {
+                    if (e.ctrlKey && e.key === '1') App.navigate('browse');
+                    if (e.ctrlKey && e.key === '2') App.navigate('inventory');
+                    if (e.ctrlKey && e.key === '3') App.navigate('settings');
+                });
+            }
+
+            function wireBackendEvents() {
                 if (backend.onDownloadProgress) backend.onDownloadProgress.connect((data) => {
                     const cards = document.querySelectorAll('.sound-card');
                     cards.forEach(c => {
@@ -1915,15 +2564,9 @@
                 if (backend.onQueueUpdate) backend.onQueueUpdate.connect((data) => App.updateQueueInfo(
                     data));
                 if (backend.onProxyStatusChanged) backend.onProxyStatusChanged.connect((data) => App
-                    .setProxyStatus(data.id, data.status));
+                    .setProxyStatus(data));
                 if (backend.onPlaybackFinished) backend.onPlaybackFinished.connect(() => { /* UI can reflect */ });
                 if (backend.onError) backend.onError.connect((data) => App.showToast('⚠ ' + data.message));
-                // Keyboard shortcuts
-                document.addEventListener('keydown', (e) => {
-                    if (e.ctrlKey && e.key === '1') App.navigate('browse');
-                    if (e.ctrlKey && e.key === '2') App.navigate('inventory');
-                    if (e.ctrlKey && e.key === '3') App.navigate('settings');
-                });
             }
 
             // ──────────────────────────────────────
@@ -1933,19 +2576,21 @@
                 initBridge();
                 wireEvents();
                 // On backend ready, load initial data
-                const onReady = () => {
+                const onReady = async () => {
+                    // Load settings from backend first
+                    try {
+                        const remote = await backend.getSettings();
+                        if (remote && remote.downloadDir) App.applySettings(remote);
+                    } catch(e) {}
+                    wireBackendEvents();
                     BrowsePage.search('', 1);
                     InventoryPage.refresh();
                     SettingsPage.refresh();
                     App.updateQueueInfo({ completed: 0, total: 0, failed: 0 });
                 };
-                if (USE_MOCK) {
-                    setTimeout(onReady, 100);
-                } else {
-                    document.addEventListener('backend-ready', onReady, { once: true });
-                }
+                // Wait for backend to be ready (either QWebChannel or NoBackend)
+                document.addEventListener('backend-ready', onReady, { once: true });
                 console.log('[App] Initialized — MyInstants Downloader Frontend');
-                console.log('[App] Theme:', App.theme, '| Mock mode:', USE_MOCK);
             }
             init();
         })();
