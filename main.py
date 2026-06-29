@@ -6,6 +6,16 @@ from pathlib import Path
 from time import perf_counter
 from typing import Optional
 
+WEBENGINE_CHROMIUM_FLAGS = " ".join([
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
+])
+existing_webengine_flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "").strip()
+os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
+    f"{existing_webengine_flags} {WEBENGINE_CHROMIUM_FLAGS}".strip()
+    if existing_webengine_flags else WEBENGINE_CHROMIUM_FLAGS
+)
+
 from PySide6.QtCore import QObject, Signal, Slot, QUrl, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
@@ -25,13 +35,20 @@ INDEX_HTML = FRONTEND_DIR / "index.html"
 DOWNLOAD_DIR = Path.home() / "MyInstants"
 TEMP_DIR = Path.home() / ".myinstants_temp"
 SETTINGS_FILE = SCRIPT_DIR / "settings.json"
+LEGACY_SETTINGS_FILE = SETTINGS_FILE
+if os.name == "nt":
+    SETTINGS_DIR = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "MyInstants-App"
+else:
+    SETTINGS_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "MyInstants-App"
+SETTINGS_FILE = SETTINGS_DIR / "settings.json"
 CHUNK_SIZE = 4096
-APP_BUILD = "2026-06-28-custom-bg-restored"
+APP_BUILD = "2026-06-28-webengine-backgrounding-flags"
 
 DEFAULT_BASE_URL = "https://www.myinstants.com"
 DEFAULT_REGION = "us"
 
 os.makedirs(TEMP_DIR, exist_ok=True)
+os.makedirs(SETTINGS_DIR, exist_ok=True)
 
 # ─── Helpers ──────────────────────────────────────────────
 def sanitize_title(title: str) -> str:
@@ -101,7 +118,25 @@ def load_settings() -> dict:
         "glassOpacity": 0.72,
         "glassSaturation": 1.45,
         "vignetteStrength": 0.28,
+        "liquidGlassThickness": 80,
+        "liquidGlassBezel": 60,
+        "liquidGlassIor": 3.0,
+        "liquidGlassScale": 1.0,
+        "liquidGlassBlur": 0.3,
+        "liquidGlassSpecOpacity": 0.5,
+        "liquidGlassSpecSaturation": 4,
+        "liquidGlassTintOpacity": 0.055,
+        "liquidGlassShadowBlur": 18,
+        "liquidGlassShadowSpread": -7,
+        "liquidGlassOuterShadowBlur": 18,
+        "floatingPanelPositions": {},
     }
+    if not SETTINGS_FILE.exists() and LEGACY_SETTINGS_FILE.exists():
+        try:
+            shutil.copy2(LEGACY_SETTINGS_FILE, SETTINGS_FILE)
+            print(f"[Settings] migrated legacy file {LEGACY_SETTINGS_FILE} -> {SETTINGS_FILE}", flush=True)
+        except OSError:
+            pass
     if not SETTINGS_FILE.exists():
         return default
     try:
@@ -140,6 +175,31 @@ def load_settings() -> dict:
         settings["vignetteStrength"] = max(0.0, min(0.85, vignette))
     except (TypeError, ValueError):
         settings["vignetteStrength"] = default["vignetteStrength"]
+    numeric_ranges = {
+        "liquidGlassThickness": (10, 200, int),
+        "liquidGlassBezel": (2, 60, int),
+        "liquidGlassIor": (1.0, 3.0, float),
+        "liquidGlassScale": (0.0, 2.0, float),
+        "liquidGlassBlur": (0.0, 8.0, float),
+        "liquidGlassSpecOpacity": (0.0, 1.0, float),
+        "liquidGlassSpecSaturation": (0.0, 12.0, float),
+        "liquidGlassTintOpacity": (0.0, 0.4, float),
+        "liquidGlassShadowBlur": (0, 40, int),
+        "liquidGlassShadowSpread": (-15, 10, int),
+        "liquidGlassOuterShadowBlur": (0, 50, int),
+    }
+    for key, (lo, hi, caster) in numeric_ranges.items():
+        try:
+            value = caster(settings.get(key, default[key]))
+            settings[key] = max(lo, min(hi, value))
+        except (TypeError, ValueError):
+            settings[key] = default[key]
+    if not isinstance(settings.get("floatingPanelPositions"), dict):
+        settings["floatingPanelPositions"] = {}
+    print(
+        f"[Settings] loaded from {SETTINGS_FILE} customBgPath={settings.get('customBgPath')!r}",
+        flush=True,
+    )
     return settings
 
 def save_settings(settings: dict):
@@ -155,7 +215,13 @@ def save_settings(settings: dict):
         "wallpaperPath",
     ):
         cleaned.pop(stale_key, None)
+    SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
     SETTINGS_FILE.write_text(json.dumps(cleaned, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(
+        f"[Settings] saved to {SETTINGS_FILE} customBgPath={cleaned.get('customBgPath')!r} "
+        f"floatingPanels={cleaned.get('floatingPanelPositions', {})!r}",
+        flush=True,
+    )
 
 # ─── Scraper ──────────────────────────────────────────────
 def _session():
@@ -542,6 +608,12 @@ class BackendBridge(QObject):
                 settings[key] = windows_path_to_local(settings[key])
         return settings
 
+    @Slot(result=str)
+    def debugCustomBackgroundPath(self):
+        path = self._settings.get("customBgPath") or ""
+        print(f"[Settings] debugCustomBackgroundPath -> {path!r}", flush=True)
+        return windows_path_to_local(path) if path else ""
+
 # ─── Main Window ──────────────────────────────────────────
 class AppWebPage(QWebEnginePage):
     def javaScriptConsoleMessage(self, level, message, lineNumber, sourceID):
@@ -563,13 +635,16 @@ class MainWindow(QMainWindow):
         profile.clearHttpCache()
 
         self.view = QWebEngineView()
-        self.view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.view.setStyleSheet("background: transparent;")
+        self.view.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+        self.view.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, False)
+        self.view.setStyleSheet("background: #0a0a18;")
         self.view.setPage(AppWebPage(profile, self.view))
-        self.view.page().setBackgroundColor(QColor(0, 0, 0, 0))
+        self.view.page().setBackgroundColor(QColor("#0a0a18"))
         self.view.page().setWebChannel(self.channel)
         self.view.load(QUrl.fromLocalFile(str(INDEX_HTML.resolve())))
         print(f"[MyInstants] build={APP_BUILD}", flush=True)
+        print(f"[MyInstants] settings_file={SETTINGS_FILE}", flush=True)
+        print(f"[MyInstants] chromium_flags={os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '')}", flush=True)
         print(f"[MyInstants] frontend={INDEX_HTML.resolve()}", flush=True)
         self.setCentralWidget(self.view)
 

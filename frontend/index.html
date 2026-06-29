@@ -54,6 +54,13 @@
             --vignette-strength: 0.28;
             --liquid-card-bg: rgba(22, 24, 48, var(--glass-card-alpha));
             --liquid-panel-bg: rgba(10, 12, 30, var(--glass-panel-alpha));
+            --card-glass-radius: var(--radius-lg);
+            --card-glass-tint: 255, 255, 255;
+            --card-glass-tint-opacity: 0.055;
+            --card-glass-shadow-blur: 18px;
+            --card-glass-shadow-spread: -7px;
+            --card-glass-shadow-color: rgba(255, 255, 255, 0.42);
+            --card-glass-outer-shadow-blur: 18px;
             --sidebar-width: 240px;
             --bottombar-height: 38px;
             --radius-sm: 8px;
@@ -100,6 +107,9 @@
             --badge-downloaded: rgba(0, 206, 209, 0.35);
             --liquid-card-bg: rgba(255, 250, 255, var(--glass-card-alpha));
             --liquid-panel-bg: rgba(245, 240, 255, var(--glass-panel-alpha));
+            --card-glass-tint: 255, 255, 255;
+            --card-glass-tint-opacity: 0.10;
+            --card-glass-shadow-color: rgba(255, 255, 255, 0.58);
         }
         * {
             margin: 0;
@@ -158,8 +168,10 @@
             pointer-events: none;
             background: radial-gradient(circle at 50% 42%, transparent 42%, rgba(0,0,0,var(--vignette-strength)) 100%);
         }
+        body.has-image-bg #vignette-bg,
         body.has-image-bg #liquid-bg {
-            opacity: 0.18;
+            opacity: 0;
+            visibility: hidden;
         }
         #liquid-bg {
             position: fixed;
@@ -170,6 +182,7 @@
             z-index: 1;
             pointer-events: none;
             opacity: 1;
+            visibility: visible;
             transition: opacity var(--transition-slow);
         }
         #app-shell {
@@ -433,18 +446,28 @@
         .sound-card {
             background: transparent;
             border: 0;
-            border-radius: var(--radius-lg);
+            border-radius: var(--card-glass-radius);
             padding: 8px 10px 8px;
             display: flex;
             flex-direction: column;
             gap: 4px;
-            transition: all var(--transition-normal);
+            transition: transform var(--transition-normal), opacity var(--transition-normal), filter var(--transition-normal);
             cursor: pointer;
             position: relative;
             overflow: hidden;
             isolation: isolate;
-            box-shadow: none;
+            box-shadow: 0 4px var(--card-glass-outer-shadow-blur) rgba(0, 0, 0, 0.18);
             height: 68px;
+        }
+        .sound-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            border-radius: inherit;
+            pointer-events: none;
+            background-color: rgba(var(--card-glass-tint), var(--card-glass-tint-opacity));
+            box-shadow: inset 0 0 var(--card-glass-shadow-blur) var(--card-glass-shadow-spread) var(--card-glass-shadow-color);
         }
         .sound-card::after {
             content: '';
@@ -453,29 +476,15 @@
             z-index: 0;
             border-radius: inherit;
             pointer-events: none;
-            background:
-                linear-gradient(135deg, rgba(255,255,255,0.11), rgba(255,255,255,0.015) 46%, rgba(255,255,255,0.055)),
-                rgba(18, 24, 36, var(--glass-card-alpha));
-            border: 1px solid rgba(255,255,255,0.20);
-            box-shadow:
-                inset 0 1px 0 rgba(255,255,255,0.18),
-                inset 0 -1px 0 rgba(255,255,255,0.05),
-                0 8px 18px rgba(0, 0, 0, 0.12);
             backdrop-filter: url(#liquid-glass-filter);
             -webkit-backdrop-filter: url(#liquid-glass-filter);
+            isolation: isolate;
         }
         .sound-card:hover {
             transform: translateY(-3px);
         }
-        .sound-card:hover::after {
-            background:
-                linear-gradient(135deg, rgba(255,255,255,0.14), rgba(255,255,255,0.02) 46%, rgba(255,255,255,0.07)),
-                rgba(18, 24, 36, 0.11);
-            border-color: rgba(255,255,255,0.34);
-            box-shadow:
-                inset 0 1px 0 rgba(255,255,255,0.22),
-                inset 0 -1px 0 rgba(255,255,255,0.06),
-                0 12px 28px rgba(0, 0, 0, 0.16);
+        .sound-card:hover::before {
+            background-color: rgba(var(--card-glass-tint), calc(var(--card-glass-tint-opacity) + 0.025));
         }
         .sound-card.downloaded {
             opacity: 0.65;
@@ -554,14 +563,10 @@
         }
         /* ── Card batch highlight ── */
         .sound-card.batch-selected {
-            box-shadow: none;
+            box-shadow: 0 0 0 2px rgba(255, 105, 180, 0.32), 0 8px 24px rgba(255, 105, 180, 0.15);
         }
-        .sound-card.batch-selected::after {
-            border-color: var(--primary-light);
-            box-shadow: 0 0 0 2px rgba(255, 105, 180, 0.3), 0 8px 24px rgba(255, 105, 180, 0.15);
-            background:
-                linear-gradient(135deg, rgba(255,255,255,0.14), rgba(255,255,255,0.025) 46%, rgba(255,255,255,0.07)),
-                rgba(255, 182, 193, 0.10);
+        .sound-card.batch-selected::before {
+            background-color: rgba(255, 182, 193, 0.12);
         }
         .sound-card .card-title {
             font-weight: 600;
@@ -576,14 +581,14 @@
             flex: 0 0 30px;
             min-height: 30px;
             position: relative;
-            z-index: 1;
+            z-index: 2;
         }
         .sound-card .card-actions {
             display: flex;
             gap: 6px;
             align-items: center;
             position: relative;
-            z-index: 1;
+            z-index: 2;
         }
         .sound-card .card-actions .icon-btn {
             width: 32px;
@@ -916,6 +921,54 @@
         }
         #page-settings .row.gap-sm {
             flex-wrap: wrap;
+        }
+        .section-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 8px;
+            cursor: default;
+        }
+        .section-title-row h3 {
+            margin: 0;
+        }
+        .panel-drag-handle {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            cursor: move;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .panel-drag-handle::before {
+            content: '::::';
+            letter-spacing: 1px;
+            font-size: 11px;
+            opacity: 0.42;
+        }
+        .tunable-panel.floating-settings-panel {
+            position: fixed;
+            right: 22px;
+            top: 84px;
+            width: min(420px, calc(100vw - 44px));
+            max-height: calc(100vh - 120px);
+            overflow-y: auto;
+            z-index: 10020;
+            box-shadow: 0 18px 60px rgba(0, 0, 0, 0.42);
+        }
+        .tunable-panel.floating-settings-panel[data-panel="liquid"] {
+            top: 118px;
+            right: 462px;
+        }
+        @media (max-width: 980px) {
+            .tunable-panel.floating-settings-panel,
+            .tunable-panel.floating-settings-panel[data-panel="liquid"] {
+                top: 72px;
+                right: 14px;
+                left: 14px;
+                width: auto;
+            }
         }
         .setting-row input[type="number"]:focus {
             border-color: var(--input-focus);
@@ -1272,8 +1325,11 @@
                     </div>
                     <p class="text-muted" id="background-path-label" style="margin-top:8px;word-break:break-all;">背景路径：未设置</p>
                 </div>
-                <div class="settings-section">
-                    <h3>🖼 液态玻璃</h3>
+                <div class="settings-section tunable-panel" id="frosted-glass-panel" data-panel="frosted">
+                    <div class="section-title-row">
+                        <div class="panel-drag-handle"><h3>🧊 毛玻璃</h3></div>
+                        <button class="btn small ghost btn-float-panel" data-panel="frosted">切换为悬浮窗口</button>
+                    </div>
                     <div class="setting-row">
                         <label>毛玻璃模糊</label>
                         <div class="row gap-sm">
@@ -1282,14 +1338,14 @@
                         </div>
                     </div>
                     <div class="setting-row">
-                        <label>玻璃透明度</label>
+                        <label>毛玻璃透明度</label>
                         <div class="row gap-sm">
                             <input type="range" id="glass-opacity" min="0.35" max="0.92" step="0.01">
                             <span class="setting-value" id="glass-opacity-value">72%</span>
                         </div>
                     </div>
                     <div class="setting-row">
-                        <label>玻璃饱和度</label>
+                        <label>毛玻璃饱和度</label>
                         <div class="row gap-sm">
                             <input type="range" id="glass-saturation" min="1" max="2.2" step="0.05">
                             <span class="setting-value" id="glass-saturation-value">1.45x</span>
@@ -1300,6 +1356,89 @@
                         <div class="row gap-sm">
                             <input type="range" id="vignette-strength" min="0" max="0.85" step="0.01">
                             <span class="setting-value" id="vignette-strength-value">28%</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="settings-section tunable-panel" id="liquid-glass-panel" data-panel="liquid">
+                    <div class="section-title-row">
+                        <div class="panel-drag-handle"><h3>💧 液态玻璃</h3></div>
+                        <button class="btn small ghost btn-float-panel" data-panel="liquid">切换为悬浮窗口</button>
+                    </div>
+                    <div class="setting-row">
+                        <label>玻璃厚度</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="liquid-thickness" min="10" max="200" step="1">
+                            <span class="setting-value" id="liquid-thickness-value">80</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>边缘折射宽度</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="liquid-bezel" min="2" max="60" step="1">
+                            <span class="setting-value" id="liquid-bezel-value">60</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>折射率 IOR</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="liquid-ior" min="1" max="3" step="0.05">
+                            <span class="setting-value" id="liquid-ior-value">3.00</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>折射强度</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="liquid-scale" min="0" max="2" step="0.05">
+                            <span class="setting-value" id="liquid-scale-value">1.00</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>滤镜模糊</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="liquid-filter-blur" min="0" max="8" step="0.1">
+                            <span class="setting-value" id="liquid-filter-blur-value">0.3</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>高光透明度</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="liquid-spec-opacity" min="0" max="1" step="0.05">
+                            <span class="setting-value" id="liquid-spec-opacity-value">0.50</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>高光饱和度</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="liquid-spec-saturation" min="0" max="12" step="0.5">
+                            <span class="setting-value" id="liquid-spec-saturation-value">4.0</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>液态 tint</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="liquid-tint-opacity" min="0" max="0.4" step="0.005">
+                            <span class="setting-value" id="liquid-tint-opacity-value">5.5%</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>内阴影模糊</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="liquid-shadow-blur" min="0" max="40" step="1">
+                            <span class="setting-value" id="liquid-shadow-blur-value">18px</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>内阴影扩散</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="liquid-shadow-spread" min="-15" max="10" step="1">
+                            <span class="setting-value" id="liquid-shadow-spread-value">-7px</span>
+                        </div>
+                    </div>
+                    <div class="setting-row">
+                        <label>外阴影模糊</label>
+                        <div class="row gap-sm">
+                            <input type="range" id="liquid-outer-shadow" min="0" max="50" step="1">
+                            <span class="setting-value" id="liquid-outer-shadow-value">18px</span>
                         </div>
                     </div>
                 </div>
@@ -1451,6 +1590,10 @@
                 animId = requestAnimationFrame(animate);
             }
 
+            function isCustomBackgroundActive() {
+                return document.body.classList.contains('has-image-bg');
+            }
+
             function stopLiquidAnimation() {
                 if (animId) {
                     cancelAnimationFrame(animId);
@@ -1466,19 +1609,22 @@
                 resizeCanvas();
                 createBlobs();
                 stopLiquidAnimation();
-                startLiquidAnimation();
+                if (!isCustomBackgroundActive()) drawBlobs();
             }
             window.addEventListener('resize', () => { resizeCanvas();
-                createBlobs(); });
+                createBlobs();
+                if (!isCustomBackgroundActive()) drawBlobs(); });
             document.addEventListener('visibilitychange', () => {
                 if (document.hidden) {
                     stopLiquidAnimation();
                 } else {
-                    startLiquidAnimation();
+                    if (!isCustomBackgroundActive()) drawBlobs();
                 }
             });
             window.addEventListener('blur', stopLiquidAnimation);
-            window.addEventListener('focus', startLiquidAnimation);
+            window.addEventListener('focus', () => {
+                if (!isCustomBackgroundActive()) drawBlobs();
+            });
             // Re-init on theme change for color adaptation
             const _origInit = initLiquidBG;
             initLiquidBG = function() { _origInit();
@@ -1487,19 +1633,22 @@
 
             // Dynamic SVG liquid glass based on archisvaze/liquid-glass:
             // generate a per-size displacement map and feed it into backdrop-filter.
-            const UI_BUILD = '2026-06-28-video-sink-overlay';
+            const UI_BUILD = '2026-06-28-browser-demo-mode';
             console.log('[UI_BUILD]', UI_BUILD);
 
             const SURFACE_FNS = {
-                smooth(x) {
-                    return 0.5 + 0.5 * Math.cos(Math.PI * (x - 1));
+                convex_squircle(x) {
+                    return Math.pow(1 - Math.pow(1 - x, 4), 0.25);
                 },
-                convex(x) {
-                    return Math.sqrt(Math.max(0, 1 - x * x));
+                convex_circle(x) {
+                    return Math.sqrt(1 - (1 - x) * (1 - x));
                 },
-                material(x) {
-                    const convex = Math.sqrt(Math.max(0, 1 - x * x));
-                    const concave = 1 - Math.pow(1 - x, 3);
+                concave(x) {
+                    return 1 - Math.sqrt(1 - (1 - x) * (1 - x));
+                },
+                lip(x) {
+                    const convex = Math.pow(1 - Math.pow(1 - Math.min(x * 2, 1), 4), 0.25);
+                    const concave = 1 - Math.sqrt(1 - (1 - x) * (1 - x)) + 0.1;
                     const t = 6 * x ** 5 - 15 * x ** 4 + 10 * x ** 3;
                     return convex * (1 - t) + concave * t;
                 },
@@ -1631,27 +1780,35 @@
                 const rect = card.getBoundingClientRect();
                 const mapW = Math.max(2, Math.round(rect.width));
                 const mapH = Math.max(2, Math.round(rect.height));
-                const rootStyle = getComputedStyle(document.documentElement);
-                const radius = Math.max(8, parseFloat(rootStyle.getPropertyValue('--radius-lg')) || 18);
-                const bezelW = Math.min(22, radius - 1, Math.min(mapW, mapH) / 2 - 1);
-                const key = `${mapW}x${mapH}:${radius}:${bezelW}`;
+                const cardStyle = getComputedStyle(card);
+                const radius = Math.max(8, parseFloat(cardStyle.borderTopLeftRadius) || 18);
+                const settings = window.App?.settings || {};
+                const glassThickness = Number(settings.liquidGlassThickness ?? 80);
+                const requestedBezel = Number(settings.liquidGlassBezel ?? 60);
+                const bezelW = Math.min(requestedBezel, radius - 1, Math.min(mapW, mapH) / 2 - 1);
+                const ior = Number(settings.liquidGlassIor ?? 3.0);
+                const scaleRatio = Number(settings.liquidGlassScale ?? 1.0);
+                const blurAmt = Number(settings.liquidGlassBlur ?? 0.3);
+                const specOpacity = Number(settings.liquidGlassSpecOpacity ?? 0.5);
+                const specSat = Number(settings.liquidGlassSpecSaturation ?? 4);
+                const key = `${mapW}x${mapH}:${radius}:${bezelW}:${glassThickness}:${ior}:${scaleRatio}:${blurAmt}:${specOpacity}:${specSat}`;
                 if (key === liquidGlassKey && defs.innerHTML) return true;
 
-                const profile = calculateRefractionProfile(72, bezelW, SURFACE_FNS.material, 1.72, 128);
+                const profile = calculateRefractionProfile(glassThickness, bezelW, SURFACE_FNS.convex_squircle, ior, 128);
                 const maxDisp = Math.max(...Array.from(profile).map(Math.abs)) || 1;
                 const dispUrl = generateDisplacementMap(mapW, mapH, radius, bezelW, profile, maxDisp);
-                const specUrl = generateSpecularMap(mapW, mapH, radius, bezelW * 2.4);
-                const scale = maxDisp * 0.58;
+                const specUrl = generateSpecularMap(mapW, mapH, radius, bezelW * 2.5);
+                const scale = maxDisp * scaleRatio;
                 defs.innerHTML = `
                     <filter id="liquid-glass-filter" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
-                        <feGaussianBlur in="SourceGraphic" stdDeviation="0.8" result="blurred_source" />
+                        <feGaussianBlur in="SourceGraphic" stdDeviation="${blurAmt}" result="blurred_source" />
                         <feImage href="${dispUrl}" x="0" y="0" width="${mapW}" height="${mapH}" result="disp_map" />
                         <feDisplacementMap in="blurred_source" in2="disp_map" scale="${scale}" xChannelSelector="R" yChannelSelector="G" result="displaced" />
-                        <feColorMatrix in="displaced" type="saturate" values="1.55" result="displaced_sat" />
+                        <feColorMatrix in="displaced" type="saturate" values="${specSat}" result="displaced_sat" />
                         <feImage href="${specUrl}" x="0" y="0" width="${mapW}" height="${mapH}" result="spec_layer" />
                         <feComposite in="displaced_sat" in2="spec_layer" operator="in" result="spec_masked" />
                         <feComponentTransfer in="spec_layer" result="spec_faded">
-                            <feFuncA type="linear" slope="0.52" />
+                            <feFuncA type="linear" slope="${specOpacity}" />
                         </feComponentTransfer>
                         <feBlend in="spec_masked" in2="displaced" mode="normal" result="with_sat" />
                         <feBlend in="spec_faded" in2="with_sat" mode="normal" />
@@ -1676,6 +1833,39 @@
             // 1. Bridge — QWebChannel + Mock Fallback
             // ──────────────────────────────────────
             let backend = null;
+            const DEMO_MODE = new URLSearchParams(window.location.search).has('demo');
+            const DEMO_TITLES = [
+                'Airhorn Blast', 'Bruh Moment', 'Vine Boom', 'Windows Error', 'Anime Wow',
+                'Bonk', 'Sad Trombone', 'Mission Passed', 'Victory Bell', 'Retro Laser',
+                'Crowd Laugh', 'Cartoon Pop', 'Bass Drop', 'Level Up', 'Alert Ping',
+                'Arcade Coin', 'Robot Voice', 'Glass Tap', 'Magic Sparkle', 'Drum Hit',
+                'Duck Quack', 'Cat Meow', 'Thunder Roll', 'Game Over', 'Tiny Scream',
+                'Keyboard Smash', 'Notification', 'Speed Whoosh', 'Comic Punch', 'Synth Rise',
+            ];
+
+            function demoSearchResult(page = 1, pageSize = 25) {
+                const total = DEMO_TITLES.length;
+                const safePage = Math.max(1, Number(page) || 1);
+                const safePageSize = Math.max(1, Number(pageSize) || 25);
+                const start = (safePage - 1) * safePageSize;
+                const items = DEMO_TITLES.slice(start, start + safePageSize).map((title, idx) => {
+                    const idNum = start + idx + 1;
+                    return {
+                        id: `demo-${idNum}`,
+                        title: `${title} ${idNum}`,
+                        url: '',
+                        downloaded: idNum % 9 === 0,
+                    };
+                });
+                return {
+                    items,
+                    total,
+                    page: safePage,
+                    pageSize: safePageSize,
+                    totalPages: Math.ceil(total / safePageSize),
+                    hasMore: start + items.length < total,
+                };
+            }
 
             // NoBackend — returns empty data when no real backend is connected
             const NoBackend = {
@@ -1691,8 +1881,14 @@
                     this._listeners[eventName].push(cb);
                 },
 
-                async search(query, page, pageSize) { return { items: [], total: 0, page, pageSize, totalPages: 0 }; },
-                async getPage(page, pageSize) { return { items: [], total: 0, page, pageSize, totalPages: 0 }; },
+                async search(query, page, pageSize) {
+                    if (DEMO_MODE) return demoSearchResult(page, pageSize);
+                    return { items: [], total: 0, page, pageSize, totalPages: 0 };
+                },
+                async getPage(page, pageSize) {
+                    if (DEMO_MODE) return demoSearchResult(page, pageSize);
+                    return { items: [], total: 0, page, pageSize, totalPages: 0 };
+                },
                 async playSound(id) { console.warn('[NoBackend] playSound not available'); return {}; },
                 async download(id, title) { console.warn('[NoBackend] download not available'); return {}; },
                 async batchDownload(ids) { console.warn('[NoBackend] batchDownload not available'); return {}; },
@@ -1711,6 +1907,7 @@
                 async chooseDownloadDir() { return { path: '', confirmed: false }; },
                 async setCustomBackground(path) { return {}; },
                 async chooseCustomBackground() { return { path: '' }; },
+                async debugCustomBackgroundPath() { return ''; },
             };
 
             function createBackendFacade(raw) {
@@ -1752,8 +1949,11 @@
                     chooseDownloadDir: () => call('chooseDownloadDir'),
                     setCustomBackground: (path) => call('setCustomBackground', [path]),
                     chooseCustomBackground: () => call('chooseCustomBackground'),
+                    debugCustomBackgroundPath: () => call('debugCustomBackgroundPath'),
                 };
             }
+
+            const SETTINGS_CACHE_KEY = 'myinstants_frontend_settings_v1';
 
             function initBridge() {
                 const isQWebChannel = typeof qt !== 'undefined' && typeof qt.webChannelTransport !== 'undefined';
@@ -1817,6 +2017,18 @@
                     glassOpacity: 0.72,
                     glassSaturation: 1.45,
                     vignetteStrength: 0.28,
+                    liquidGlassThickness: 80,
+                    liquidGlassBezel: 60,
+                    liquidGlassIor: 3.0,
+                    liquidGlassScale: 1.0,
+                    liquidGlassBlur: 0.3,
+                    liquidGlassSpecOpacity: 0.5,
+                    liquidGlassSpecSaturation: 4,
+                    liquidGlassTintOpacity: 0.055,
+                    liquidGlassShadowBlur: 18,
+                    liquidGlassShadowSpread: -7,
+                    liquidGlassOuterShadowBlur: 18,
+                    floatingPanelPositions: {},
                 },
                 proxyStatus: { id: 'p1', status: 'connected' },
                 queueInfo: { completed: 0, total: 0, failed: 0 },
@@ -1844,11 +2056,45 @@
                 },
                 toggleTheme() { this.setTheme(this.theme === 'dark' ? 'light' : 'dark'); },
 
+                cacheSettings() {
+                    try {
+                        const cached = {
+                            customBgPath: this.settings.customBgPath || '',
+                            floatingPanelPositions: this.settings.floatingPanelPositions || {},
+                        };
+                        localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(cached));
+                    } catch (e) {
+                        console.warn('[SettingsCache] save failed', e);
+                    }
+                },
+
+                loadCachedSettings() {
+                    try {
+                        const raw = localStorage.getItem(SETTINGS_CACHE_KEY);
+                        if (!raw) return {};
+                        const parsed = JSON.parse(raw);
+                        if (!parsed || typeof parsed !== 'object') return {};
+                        return parsed;
+                    } catch (e) {
+                        console.warn('[SettingsCache] load failed', e);
+                        return {};
+                    }
+                },
+
                 applySettings(settings = {}) {
-                    Object.assign(this.settings, settings);
+                    const merged = { ...settings };
+                    if (!Object.prototype.hasOwnProperty.call(merged, 'customBgPath') && this.settings.customBgPath) {
+                        merged.customBgPath = this.settings.customBgPath;
+                    }
+                    if ((!merged.floatingPanelPositions || Object.keys(merged.floatingPanelPositions).length === 0) && this.settings.floatingPanelPositions) {
+                        merged.floatingPanelPositions = this.settings.floatingPanelPositions;
+                    }
+                    Object.assign(this.settings, merged);
                     this.setTheme(this.settings.theme || this.theme);
                     this.applyBackground();
                     this.applyGlass();
+                    this.applyLiquidGlass();
+                    this.cacheSettings();
                 },
 
                 fileUrl(path) {
@@ -1873,7 +2119,14 @@
                     if (bg) bg.style.backgroundImage = `radial-gradient(circle at 18% 12%, rgba(255, 182, 193, 0.24), transparent 32%), radial-gradient(circle at 82% 20%, rgba(135, 206, 235, 0.22), transparent 30%), var(--bg-base)`;
                     if (bgImage) {
                         if (src) {
-                            bgImage.src = src;
+                            const previousSrc = bgImage.getAttribute('src') || '';
+                            if (previousSrc !== src) {
+                                bgImage.removeAttribute('src');
+                                requestAnimationFrame(() => { bgImage.src = src; });
+                            } else {
+                                bgImage.src = '';
+                                requestAnimationFrame(() => { bgImage.src = src; });
+                            }
                         } else {
                             bgImage.removeAttribute('src');
                         }
@@ -1881,6 +2134,13 @@
                     if (preview) preview.style.backgroundImage = src ? `url(${JSON.stringify(src)})` : '';
                     if (label) label.textContent = path ? `背景路径：${this.displayPath(path)}` : '背景路径：未设置';
                     document.body.classList.toggle('has-image-bg', !!path);
+                    console.log('[Background]', { path, hasImageBg: !!path, blobBgActive: !path });
+                    if (path) {
+                        stopLiquidAnimation();
+                    } else {
+                        drawBlobs();
+                    }
+                    this.cacheSettings();
                 },
 
                 applyGlass() {
@@ -1909,6 +2169,48 @@
                     document.getElementById('glass-opacity-value') && (document.getElementById('glass-opacity-value').textContent = `${Math.round(opacity * 100)}%`);
                     document.getElementById('glass-saturation-value') && (document.getElementById('glass-saturation-value').textContent = `${saturation.toFixed(2)}x`);
                     document.getElementById('vignette-strength-value') && (document.getElementById('vignette-strength-value').textContent = `${Math.round(vignette * 100)}%`);
+                },
+
+                applyLiquidGlass() {
+                    const s = this.settings;
+                    const thickness = Number(s.liquidGlassThickness ?? 80);
+                    const bezel = Number(s.liquidGlassBezel ?? 60);
+                    const ior = Number(s.liquidGlassIor ?? 3);
+                    const scale = Number(s.liquidGlassScale ?? 1);
+                    const blur = Number(s.liquidGlassBlur ?? 0.3);
+                    const specOpacity = Number(s.liquidGlassSpecOpacity ?? 0.5);
+                    const specSat = Number(s.liquidGlassSpecSaturation ?? 4);
+                    const tint = Number(s.liquidGlassTintOpacity ?? 0.055);
+                    const shadowBlur = Number(s.liquidGlassShadowBlur ?? 18);
+                    const shadowSpread = Number(s.liquidGlassShadowSpread ?? -7);
+                    const outerShadow = Number(s.liquidGlassOuterShadowBlur ?? 18);
+                    const root = document.documentElement;
+                    root.style.setProperty('--card-glass-tint-opacity', String(tint));
+                    root.style.setProperty('--card-glass-shadow-blur', `${shadowBlur}px`);
+                    root.style.setProperty('--card-glass-shadow-spread', `${shadowSpread}px`);
+                    root.style.setProperty('--card-glass-outer-shadow-blur', `${outerShadow}px`);
+
+                    const pairs = [
+                        ['liquid-thickness', thickness, 'liquid-thickness-value', Math.round(thickness)],
+                        ['liquid-bezel', bezel, 'liquid-bezel-value', Math.round(bezel)],
+                        ['liquid-ior', ior, 'liquid-ior-value', ior.toFixed(2)],
+                        ['liquid-scale', scale, 'liquid-scale-value', scale.toFixed(2)],
+                        ['liquid-filter-blur', blur, 'liquid-filter-blur-value', blur.toFixed(1)],
+                        ['liquid-spec-opacity', specOpacity, 'liquid-spec-opacity-value', specOpacity.toFixed(2)],
+                        ['liquid-spec-saturation', specSat, 'liquid-spec-saturation-value', specSat.toFixed(1)],
+                        ['liquid-tint-opacity', tint, 'liquid-tint-opacity-value', `${(tint * 100).toFixed(1)}%`],
+                        ['liquid-shadow-blur', shadowBlur, 'liquid-shadow-blur-value', `${Math.round(shadowBlur)}px`],
+                        ['liquid-shadow-spread', shadowSpread, 'liquid-shadow-spread-value', `${Math.round(shadowSpread)}px`],
+                        ['liquid-outer-shadow', outerShadow, 'liquid-outer-shadow-value', `${Math.round(outerShadow)}px`],
+                    ];
+                    for (const [inputId, value, labelId, label] of pairs) {
+                        const input = document.getElementById(inputId);
+                        const labelEl = document.getElementById(labelId);
+                        if (input) input.value = value;
+                        if (labelEl) labelEl.textContent = label;
+                    }
+                    liquidGlassKey = '';
+                    scheduleLiquidGlassRebuild(0);
                 },
 
                 updateQueueInfo(info) {
@@ -1940,6 +2242,7 @@
                     setTimeout(() => { if (toast.parentNode) toast.remove(); }, duration + 400);
                 },
             };
+            window.App = App;
 
             // ──────────────────────────────────────
             // 3. Browse Page
@@ -2303,10 +2606,97 @@
                     if (['glassBlur', 'glassOpacity', 'glassSaturation', 'vignetteStrength'].includes(key)) {
                         App.applyGlass();
                     }
-                    try { await backend.saveSettings(App.settings); } catch (e) {}
+                    if (key.startsWith('liquidGlass')) {
+                        App.applyLiquidGlass();
+                    }
+                    try {
+                        await backend.saveSettings(App.settings);
+                    } catch (e) {
+                        console.error('[Settings] save failed', e);
+                        App.showToast('保存设置失败');
+                    }
+                    App.cacheSettings();
                     if (key === 'hideDownloaded') BrowsePage.refresh();
                 },
                 _esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; },
+            };
+
+            const FloatingPanels = {
+                placeholders: {},
+                dragState: null,
+                applyPosition(panelName) {
+                    const panel = document.querySelector(`.tunable-panel[data-panel="${panelName}"]`);
+                    if (!panel || !panel.classList.contains('floating-settings-panel')) return;
+                    const saved = App.settings.floatingPanelPositions?.[panelName];
+                    if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+                        panel.style.left = `${Math.max(8, saved.left)}px`;
+                        panel.style.top = `${Math.max(8, saved.top)}px`;
+                        panel.style.right = 'auto';
+                    }
+                },
+                persistPosition(panelName, panel) {
+                    const positions = { ...(App.settings.floatingPanelPositions || {}) };
+                    positions[panelName] = {
+                        left: panel.offsetLeft,
+                        top: panel.offsetTop,
+                    };
+                    App.settings.floatingPanelPositions = positions;
+                    if (backend?.saveSettings) {
+                        backend.saveSettings(App.settings).catch((e) => console.error('[FloatingPanels] save failed', e));
+                    }
+                    App.cacheSettings();
+                },
+                beginDrag(panelName, event) {
+                    const panel = document.querySelector(`.tunable-panel[data-panel="${panelName}"]`);
+                    if (!panel || !panel.classList.contains('floating-settings-panel')) return;
+                    event.preventDefault();
+                    this.dragState = {
+                        panelName,
+                        panel,
+                        startX: event.clientX,
+                        startY: event.clientY,
+                        originLeft: panel.offsetLeft,
+                        originTop: panel.offsetTop,
+                    };
+                },
+                onDrag(event) {
+                    if (!this.dragState) return;
+                    const { panel, originLeft, originTop, startX, startY } = this.dragState;
+                    const nextLeft = Math.max(8, Math.min(window.innerWidth - panel.offsetWidth - 8, originLeft + event.clientX - startX));
+                    const nextTop = Math.max(8, Math.min(window.innerHeight - panel.offsetHeight - 8, originTop + event.clientY - startY));
+                    panel.style.left = `${nextLeft}px`;
+                    panel.style.top = `${nextTop}px`;
+                    panel.style.right = 'auto';
+                },
+                endDrag() {
+                    if (!this.dragState) return;
+                    this.persistPosition(this.dragState.panelName, this.dragState.panel);
+                    this.dragState = null;
+                },
+                toggle(panelName) {
+                    const panel = document.querySelector(`.tunable-panel[data-panel="${panelName}"]`);
+                    if (!panel) return;
+                    const button = panel.querySelector('.btn-float-panel');
+                    if (panel.classList.contains('floating-settings-panel')) {
+                        const placeholder = this.placeholders[panelName];
+                        if (placeholder?.parentNode) placeholder.parentNode.insertBefore(panel, placeholder);
+                        placeholder?.remove();
+                        delete this.placeholders[panelName];
+                        panel.classList.remove('floating-settings-panel');
+                        panel.style.left = '';
+                        panel.style.top = '';
+                        panel.style.right = '';
+                        if (button) button.textContent = '切换为悬浮窗口';
+                        return;
+                    }
+                    const placeholder = document.createComment(`${panelName}-panel-anchor`);
+                    panel.parentNode.insertBefore(placeholder, panel);
+                    this.placeholders[panelName] = placeholder;
+                    document.body.appendChild(panel);
+                    panel.classList.add('floating-settings-panel');
+                    if (button) button.textContent = '停靠回设置页';
+                    this.applyPosition(panelName);
+                },
             };
 
             // ──────────────────────────────────────
@@ -2492,6 +2882,7 @@
                     try {
                         const res = await backend.chooseCustomBackground();
                         if (!res?.path) return;
+                        await backend.setCustomBackground(res.path);
                         App.settings.customBgPath = res.path;
                         App.applyBackground();
                         await SettingsPage.saveSetting('customBgPath', res.path);
@@ -2500,9 +2891,22 @@
                     } catch(e) { App.showToast('选择背景失败'); }
                 });
                 document.getElementById('btn-clear-bg')?.addEventListener('click', async () => {
+                    await backend.setCustomBackground('');
                     await SettingsPage.saveSetting('customBgPath', '');
                     SettingsPage.refresh();
                 });
+                document.querySelectorAll('.btn-float-panel').forEach(btn => {
+                    btn.addEventListener('click', () => FloatingPanels.toggle(btn.dataset.panel));
+                });
+                document.querySelectorAll('.tunable-panel .panel-drag-handle').forEach(handle => {
+                    handle.addEventListener('pointerdown', (e) => {
+                        const panel = handle.closest('.tunable-panel');
+                        if (!panel?.classList.contains('floating-settings-panel')) return;
+                        FloatingPanels.beginDrag(panel.dataset.panel, e);
+                    });
+                });
+                document.addEventListener('pointermove', (e) => FloatingPanels.onDrag(e));
+                document.addEventListener('pointerup', () => FloatingPanels.endDrag());
                 document.getElementById('glass-blur')?.addEventListener('input', function() {
                     App.settings.glassBlur = parseInt(this.value, 10);
                     App.applyGlass();
@@ -2530,6 +2934,29 @@
                 });
                 document.getElementById('vignette-strength')?.addEventListener('change', function() {
                     SettingsPage.saveSetting('vignetteStrength', parseFloat(this.value));
+                });
+                const liquidBindings = [
+                    ['liquid-thickness', 'liquidGlassThickness', v => parseInt(v, 10)],
+                    ['liquid-bezel', 'liquidGlassBezel', v => parseInt(v, 10)],
+                    ['liquid-ior', 'liquidGlassIor', v => parseFloat(v)],
+                    ['liquid-scale', 'liquidGlassScale', v => parseFloat(v)],
+                    ['liquid-filter-blur', 'liquidGlassBlur', v => parseFloat(v)],
+                    ['liquid-spec-opacity', 'liquidGlassSpecOpacity', v => parseFloat(v)],
+                    ['liquid-spec-saturation', 'liquidGlassSpecSaturation', v => parseFloat(v)],
+                    ['liquid-tint-opacity', 'liquidGlassTintOpacity', v => parseFloat(v)],
+                    ['liquid-shadow-blur', 'liquidGlassShadowBlur', v => parseInt(v, 10)],
+                    ['liquid-shadow-spread', 'liquidGlassShadowSpread', v => parseInt(v, 10)],
+                    ['liquid-outer-shadow', 'liquidGlassOuterShadowBlur', v => parseInt(v, 10)],
+                ];
+                liquidBindings.forEach(([inputId, key, parse]) => {
+                    const input = document.getElementById(inputId);
+                    input?.addEventListener('input', function() {
+                        App.settings[key] = parse(this.value);
+                        App.applyLiquidGlass();
+                    });
+                    input?.addEventListener('change', function() {
+                        SettingsPage.saveSetting(key, parse(this.value));
+                    });
                 });
                 // Context menu
                 document.addEventListener('click', (e) => {
@@ -2573,15 +3000,33 @@
             // 8. Initialization
             // ──────────────────────────────────────
             function init() {
-                initBridge();
                 wireEvents();
+                const cached = App.loadCachedSettings();
+                if (cached && (cached.customBgPath || cached.floatingPanelPositions)) {
+                    console.log('[SettingsCache] restore', cached);
+                    App.applySettings(cached);
+                }
                 // On backend ready, load initial data
                 const onReady = async () => {
                     // Load settings from backend first
+                    let remote = {};
+                    let debugBgPath = '';
                     try {
-                        const remote = await backend.getSettings();
-                        if (remote && remote.downloadDir) App.applySettings(remote);
-                    } catch(e) {}
+                        remote = (await backend.getSettings()) || {};
+                    } catch(e) {
+                        console.error('[InitSettings] getSettings failed', e);
+                    }
+                    try {
+                        debugBgPath = backend.debugCustomBackgroundPath ? await backend.debugCustomBackgroundPath() : '';
+                        if (debugBgPath && !remote.customBgPath) {
+                            remote.customBgPath = debugBgPath;
+                        }
+                    } catch(e) {
+                        console.warn('[InitSettings] debugCustomBackgroundPath failed', e);
+                    }
+                    console.log('[InitSettings]', { remote, debugBgPath });
+                    App.applySettings(remote);
+                    App.applyBackground();
                     wireBackendEvents();
                     BrowsePage.search('', 1);
                     InventoryPage.refresh();
@@ -2590,6 +3035,7 @@
                 };
                 // Wait for backend to be ready (either QWebChannel or NoBackend)
                 document.addEventListener('backend-ready', onReady, { once: true });
+                initBridge();
                 console.log('[App] Initialized — MyInstants Downloader Frontend');
             }
             init();
