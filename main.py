@@ -108,6 +108,7 @@ def load_settings() -> dict:
         "theme": "dark",
         "concurrency": 3,
         "hideDownloaded": False,
+        "playbackVolume": 0.5,
         "proxyMode": "disabled",
         "ipv6": False,
         "autoswitch": False,
@@ -122,8 +123,8 @@ def load_settings() -> dict:
         "liquidGlassBezel": 60,
         "liquidGlassIor": 3.0,
         "liquidGlassBlur": 1.5,
-        "liquidGlassSpecOpacity": 0.55,
-        "liquidGlassTintOpacity": 0.08,
+        "liquidGlassSpecOpacity": 0.42,
+        "liquidGlassTintOpacity": 0.045,
         "liquidGlassShadow": 0.5,
         "floatingPanelPositions": {},
     }
@@ -166,6 +167,11 @@ def load_settings() -> dict:
         settings["glassOpacity"] = max(0.35, min(0.92, opacity))
     except (TypeError, ValueError):
         settings["glassOpacity"] = default["glassOpacity"]
+    try:
+        playback_volume = float(settings.get("playbackVolume", default["playbackVolume"]))
+        settings["playbackVolume"] = max(0.0, min(1.0, playback_volume))
+    except (TypeError, ValueError):
+        settings["playbackVolume"] = default["playbackVolume"]
     try:
         saturation = float(settings.get("glassSaturation", default["glassSaturation"]))
         settings["glassSaturation"] = max(1.0, min(2.2, saturation))
@@ -335,7 +341,7 @@ class BackendBridge(QObject):
         self._audio_output = QAudioOutput(self)
         self._player = QMediaPlayer(self)
         self._player.setAudioOutput(self._audio_output)
-        self._audio_output.setVolume(0.9)
+        self._audio_output.setVolume(float(self._settings.get("playbackVolume", 0.5)))
         self._playbackRequested.connect(self._play_local_file)
         self._player.mediaStatusChanged.connect(self._on_media_status)
         self._player.errorOccurred.connect(self._on_player_error)
@@ -346,6 +352,7 @@ class BackendBridge(QObject):
         if not Path(local).is_file():
             self.onError.emit({"message": f"播放失败: 文件不存在 {local}"})
             return
+        self._audio_output.setVolume(float(self._settings.get("playbackVolume", 0.5)))
         self._player.stop()
         self._player.setSource(QUrl())
         self._player.setSource(QUrl.fromLocalFile(local))
@@ -563,6 +570,20 @@ class BackendBridge(QObject):
         except (json.JSONDecodeError, TypeError):
             return
         self._settings.update(updated)
+        try:
+            self._audio_output.setVolume(float(self._settings.get("playbackVolume", 0.5)))
+        except (TypeError, ValueError):
+            self._audio_output.setVolume(0.5)
+        save_settings(self._settings)
+
+    @Slot(float)
+    def setPlaybackVolume(self, volume: float):
+        try:
+            normalized = max(0.0, min(1.0, float(volume)))
+        except (TypeError, ValueError):
+            normalized = 0.5
+        self._settings["playbackVolume"] = normalized
+        self._audio_output.setVolume(normalized)
         save_settings(self._settings)
 
     @Slot(str)

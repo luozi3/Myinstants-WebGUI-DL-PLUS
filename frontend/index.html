@@ -56,11 +56,11 @@
             --liquid-panel-bg: rgba(10, 12, 30, var(--glass-panel-alpha));
             --card-glass-radius: var(--radius-lg);
             --card-glass-tint: 255, 255, 255;
-            --card-glass-tint-opacity: 0.055;
+            --card-glass-tint-opacity: 0.03;
             --card-glass-shadow-blur: 18px;
             --card-glass-shadow-spread: -7px;
-            --card-glass-shadow-color: rgba(255, 255, 255, 0.42);
-            --card-glass-outer-shadow-blur: 18px;
+            --card-glass-shadow-color: rgba(255, 255, 255, 0.18);
+            --card-glass-outer-shadow-blur: 22px;
             --sidebar-width: 240px;
             --bottombar-height: 38px;
             --radius-sm: 8px;
@@ -108,8 +108,8 @@
             --liquid-card-bg: rgba(255, 250, 255, var(--glass-card-alpha));
             --liquid-panel-bg: rgba(245, 240, 255, var(--glass-panel-alpha));
             --card-glass-tint: 255, 255, 255;
-            --card-glass-tint-opacity: 0.10;
-            --card-glass-shadow-color: rgba(255, 255, 255, 0.58);
+            --card-glass-tint-opacity: 0.06;
+            --card-glass-shadow-color: rgba(255, 255, 255, 0.26);
         }
         * {
             margin: 0;
@@ -298,6 +298,137 @@
             background: rgba(0, 206, 209, 0.14);
             box-shadow: inset 3px 0 0 var(--accent-light);
         }
+        .sidebar-audio {
+            margin-top: auto;
+            width: 100%;
+        }
+        .volume-toggle {
+            box-sizing: border-box;
+            width: 44px;
+            height: 40px;
+            max-width: 100%;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 16px;
+            background:
+                linear-gradient(135deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03)),
+                rgba(8, 10, 22, 0.18);
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            cursor: pointer;
+            overflow: hidden;
+            padding: 0 12px;
+            gap: 10px;
+            transition:
+                width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.22s ease,
+                background 0.22s ease,
+                color 0.22s ease,
+                border-color 0.22s ease,
+                box-shadow 0.22s ease;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 20px rgba(0, 0, 0, 0.14);
+        }
+        .volume-toggle.open {
+            width: min(100%, 196px);
+        }
+        .volume-toggle svg {
+            width: 18px;
+            height: 18px;
+            opacity: 0.8;
+            flex-shrink: 0;
+        }
+        .volume-toggle:hover,
+        .volume-toggle.open {
+            background: rgba(135, 206, 235, 0.16);
+            color: var(--text);
+            border-color: rgba(135, 206, 235, 0.28);
+            transform: translateY(-1px);
+        }
+        .volume-inline {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+            flex: 1;
+            width: 0;
+            height: 100%;
+            opacity: 0;
+            pointer-events: none;
+            transition:
+                width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.24s ease 0.08s,
+                transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+            transform: translateX(-10px);
+            overflow: hidden;
+        }
+        .volume-toggle.open .volume-inline {
+            width: 100%;
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: auto;
+        }
+        .volume-value {
+            min-width: 28px;
+            text-align: right;
+            color: var(--text);
+            font-variant-numeric: tabular-nums;
+            font-size: 11px;
+            font-weight: 600;
+            flex-shrink: 0;
+            line-height: 1;
+            white-space: nowrap;
+        }
+        .volume-slider {
+            width: auto;
+            min-width: 0;
+            flex: 1 1 72px;
+            appearance: none;
+            -webkit-appearance: none;
+            height: 14px;
+            background: transparent;
+            outline: none;
+            cursor: pointer;
+            margin: 0;
+            align-self: center;
+        }
+        .volume-slider::-webkit-slider-runnable-track {
+            height: 4px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, rgba(135, 206, 235, 0.92), rgba(255, 182, 193, 0.88));
+        }
+        .volume-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #fff;
+            border: 1.5px solid rgba(135, 206, 235, 0.7);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
+            margin-top: -4.5px;
+        }
+        .volume-slider::-moz-range-thumb {
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #fff;
+            border: 1.5px solid rgba(135, 206, 235, 0.7);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
+        }
+        .volume-slider::-moz-range-track {
+            height: 4px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, rgba(135, 206, 235, 0.92), rgba(255, 182, 193, 0.88));
+        }
+        @media (max-width: 1100px) {
+            .volume-toggle.open {
+                width: min(100%, 184px);
+            }
+            .volume-value {
+                min-width: 24px;
+                font-size: 10px;
+            }
+        }
         /* ── Main Content ── */
         #main-content {
             flex: 1;
@@ -464,7 +595,7 @@
             position: relative;
             overflow: hidden;
             isolation: isolate;
-            box-shadow: 0 4px var(--card-glass-outer-shadow-blur) rgba(0, 0, 0, 0.18);
+            box-shadow: 0 8px var(--card-glass-outer-shadow-blur) rgba(0, 0, 0, 0.22);
             height: 68px;
         }
         .sound-card::before {
@@ -474,7 +605,9 @@
             z-index: 1;
             border-radius: inherit;
             pointer-events: none;
-            background-color: rgba(var(--card-glass-tint), var(--card-glass-tint-opacity));
+            background:
+                linear-gradient(180deg, rgba(255, 255, 255, calc(var(--card-glass-tint-opacity) * 0.85)), rgba(255, 255, 255, calc(var(--card-glass-tint-opacity) * 0.35))),
+                rgba(12, 14, 28, 0.18);
             box-shadow: inset 0 0 var(--card-glass-shadow-blur) var(--card-glass-shadow-spread) var(--card-glass-shadow-color);
         }
         .sound-card::after {
@@ -490,7 +623,9 @@
             transform: translateY(-3px);
         }
         .sound-card:hover::before {
-            background-color: rgba(var(--card-glass-tint), calc(var(--card-glass-tint-opacity) + 0.025));
+            background:
+                linear-gradient(180deg, rgba(255, 255, 255, calc(var(--card-glass-tint-opacity) + 0.018)), rgba(255, 255, 255, calc(var(--card-glass-tint-opacity) * 0.45))),
+                rgba(12, 14, 28, 0.16);
         }
         .sound-card.downloaded {
             opacity: 0.65;
@@ -1202,6 +1337,7 @@
             <symbol id="icon-proxy" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><line x1="2" y1="12" x2="6" y2="12" stroke="currentColor" stroke-width="2"/><line x1="18" y1="12" x2="22" y2="12" stroke="currentColor" stroke-width="2"/></symbol>
             <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><line x1="12" y1="1" x2="12" y2="4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="20" x2="12" y2="23" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="4" y1="4" x2="6.5" y2="6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="17.5" y1="17.5" x2="20" y2="20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="1" y1="12" x2="4" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="20" y1="12" x2="23" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="4" y1="20" x2="6.5" y2="17.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="17.5" y1="6.5" x2="20" y2="4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
             <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M21 13.5A9 9 0 0110.5 3a7 7 0 1010.5 10.5z" fill="currentColor"/></symbol>
+            <symbol id="icon-volume" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9.5a3.5 3.5 0 010 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18 6.5a7 7 0 010 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
         </defs>
     </svg>
 
@@ -1223,7 +1359,16 @@
                 <svg><use href="#icon-settings"/></svg> 设置
             </div>
             <div class="flex-spacer"></div>
-            <div class="nav-item" id="theme-toggle-btn" style="margin-top:auto;">
+            <div class="sidebar-audio">
+                <button class="volume-toggle" id="volume-toggle-btn" type="button" aria-label="切换音量调节">
+                    <svg><use href="#icon-volume"/></svg>
+                    <div class="volume-inline" id="volume-inline">
+                        <input class="volume-slider" type="range" id="volume-slider" min="0" max="100" step="1" value="50">
+                        <span class="volume-value" id="volume-value">50%</span>
+                    </div>
+                </button>
+            </div>
+            <div class="nav-item" id="theme-toggle-btn">
                 <svg id="theme-icon"><use href="#icon-moon"/></svg> 切换主题
             </div>
         </nav>
@@ -1403,14 +1548,14 @@
                         <label>高光透明度</label>
                         <div class="row gap-sm">
                             <input type="range" id="liquid-spec-opacity" min="0" max="1" step="0.05">
-                            <span class="setting-value" id="liquid-spec-opacity-value">0.55</span>
+                            <span class="setting-value" id="liquid-spec-opacity-value">0.42</span>
                         </div>
                     </div>
                     <div class="setting-row">
                         <label>液态 tint</label>
                         <div class="row gap-sm">
                             <input type="range" id="liquid-tint-opacity" min="0" max="0.4" step="0.005">
-                            <span class="setting-value" id="liquid-tint-opacity-value">8.0%</span>
+                            <span class="setting-value" id="liquid-tint-opacity-value">4.5%</span>
                         </div>
                     </div>
                     <div class="setting-row">
@@ -1758,10 +1903,10 @@ void main() {
   vec2 lightDir = normalize(vec2(0.5, -0.7));
   float rimDot = abs(dot(grad, lightDir));
   float rimFalloff = 1.0 - smoothstep(0.0, bezel * 0.4, distFromEdge);
-  color += vec3(pow(rimDot * rimFalloff, 1.5) * uSpecular);
+  color += vec3(pow(rimDot * rimFalloff, 1.8) * uSpecular * 0.72);
   float innerShadow = 1.0 - smoothstep(0.0, bezel * 0.6, distFromEdge);
-  color *= mix(1.0, 0.76, innerShadow * 0.3);
-  color = mix(color, vec3(1.0), uTint);
+  color *= mix(1.0, 0.68, innerShadow * 0.42);
+  color = mix(color, vec3(0.92, 0.94, 0.98), uTint);
   float alpha = smoothstep(0.0, 1.5, distFromEdge);
   gl_FragColor = vec4(color, alpha);
 }`;
@@ -1776,8 +1921,8 @@ void main() {
                             uThickness: { value: 50 },
                             uIOR: { value: 3.0 },
                             uBlur: { value: 1.5 },
-                            uSpecular: { value: 0.55 },
-                            uTint: { value: 0.08 },
+                            uSpecular: { value: 0.42 },
+                            uTint: { value: 0.045 },
                             uShadow: { value: 0.5 },
                             uBgTex: { value: null },
                             uBgAspect: { value: 1.0 },
@@ -1876,8 +2021,8 @@ void main() {
                     uniforms.uBezel.value = Number(settings.liquidGlassBezel ?? 60);
                     uniforms.uIOR.value = Number(settings.liquidGlassIor ?? 3.0);
                     uniforms.uBlur.value = Math.max(0, Number(settings.liquidGlassBlur ?? 1.5));
-                    uniforms.uSpecular.value = Number(settings.liquidGlassSpecOpacity ?? 0.55);
-                    uniforms.uTint.value = Math.max(0, Number(settings.liquidGlassTintOpacity ?? 0.08));
+                    uniforms.uSpecular.value = Number(settings.liquidGlassSpecOpacity ?? 0.42);
+                    uniforms.uTint.value = Math.max(0, Number(settings.liquidGlassTintOpacity ?? 0.045));
                     uniforms.uShadow.value = Math.min(1.0, Math.max(0.0, Number(settings.liquidGlassShadow ?? 0.5)));
                     this.syncCards();
                     this.renderer.clear();
@@ -1981,12 +2126,13 @@ void main() {
                 async renameFile(id, newName) { return {}; },
                 async openFolder(path) { return {}; },
                 async getProxyList() { return []; },
-                async getSettings() { return {}; },
+                async getSettings() { return { playbackVolume: 0.5 }; },
                 async addProxy(proxy) { return {}; },
                 async removeProxy(id) { return {}; },
                 async setActiveProxy(id) { return {}; },
                 async testProxy(id) { return { id, status: 'error', latencyMs: null }; },
                 async saveSettings(settings) { return {}; },
+                async setPlaybackVolume(volume) { return {}; },
                 async switchTheme(theme) { return {}; },
                 async chooseDownloadDir() { return { path: '', confirmed: false }; },
                 async setCustomBackground(path) { return {}; },
@@ -2024,11 +2170,13 @@ void main() {
                     renameFile: (fileId, filePath = '', newName = '') => call('renameFile', [fileId, filePath, newName]),
                     openFolder: (filePath) => call('openFolder', [filePath]),
                     getProxyList: () => call('getProxyList'),
+                    getSettings: () => call('getSettings'),
                     addProxy: (configJson) => call('addProxy', [configJson]),
                     removeProxy: (proxyId) => call('removeProxy', [proxyId]),
                     setActiveProxy: (proxyId) => call('setActiveProxy', [proxyId]),
                     testProxy: (proxyId) => call('testProxy', [proxyId]),
                     saveSettings: (settings) => call('saveSettings', [JSON.stringify(settings)]),
+                    setPlaybackVolume: (volume) => call('setPlaybackVolume', [volume]),
                     switchTheme: (theme) => call('switchTheme', [theme]),
                     chooseDownloadDir: () => call('chooseDownloadDir'),
                     setCustomBackground: (path) => call('setCustomBackground', [path]),
@@ -2096,6 +2244,7 @@ void main() {
                     downloadDirConfirmed: false,
                     concurrency: 3,
                     hideDownloaded: false,
+                    playbackVolume: 0.5,
                     customBgPath: '',
                     glassBlur: 24,
                     glassOpacity: 0.72,
@@ -2105,8 +2254,8 @@ void main() {
                     liquidGlassBezel: 60,
                     liquidGlassIor: 3.0,
                     liquidGlassBlur: 1.5,
-                    liquidGlassSpecOpacity: 0.55,
-                    liquidGlassTintOpacity: 0.08,
+                    liquidGlassSpecOpacity: 0.42,
+                    liquidGlassTintOpacity: 0.045,
                     liquidGlassShadow: 0.5,
                     floatingPanelPositions: {},
                 },
@@ -2137,6 +2286,15 @@ void main() {
                     if (window.backend && backend.switchTheme) backend.switchTheme(t).catch(() => {});
                 },
                 toggleTheme() { this.setTheme(this.theme === 'dark' ? 'light' : 'dark'); },
+
+                setPlaybackVolume(volume) {
+                    const normalized = Math.max(0, Math.min(1, Number(volume) || 0));
+                    this.settings.playbackVolume = normalized;
+                    const slider = document.getElementById('volume-slider');
+                    const value = document.getElementById('volume-value');
+                    if (slider) slider.value = String(Math.round(normalized * 100));
+                    if (value) value.textContent = `${Math.round(normalized * 100)}%`;
+                },
 
                 cacheSettings() {
                     try {
@@ -2173,6 +2331,7 @@ void main() {
                     }
                     Object.assign(this.settings, merged);
                     this.setTheme(this.settings.theme || this.theme);
+                    this.setPlaybackVolume(this.settings.playbackVolume ?? 0.5);
                     this.applyBackground();
                     this.applyGlass();
                     this.applyLiquidGlass();
@@ -2264,8 +2423,8 @@ void main() {
                     const bezel = Number(s.liquidGlassBezel ?? 60);
                     const ior = Number(s.liquidGlassIor ?? 3);
                     const blur = Number(s.liquidGlassBlur ?? 1.5);
-                    const specOpacity = Number(s.liquidGlassSpecOpacity ?? 0.55);
-                    const tint = Number(s.liquidGlassTintOpacity ?? 0.08);
+                    const specOpacity = Number(s.liquidGlassSpecOpacity ?? 0.42);
+                    const tint = Number(s.liquidGlassTintOpacity ?? 0.045);
                     const shadow = Number(s.liquidGlassShadow ?? 0.5);
                     const root = document.documentElement;
                     root.style.setProperty('--card-glass-tint-opacity', String(tint));
@@ -2774,6 +2933,17 @@ void main() {
                 },
             };
 
+            const VolumePanel = {
+                open: false,
+                setOpen(next) {
+                    this.open = !!next;
+                    document.getElementById('volume-toggle-btn')?.classList.toggle('open', this.open);
+                },
+                toggle() {
+                    this.setOpen(!this.open);
+                },
+            };
+
             // ──────────────────────────────────────
             // 6. Context Menu
             // ──────────────────────────────────────
@@ -2841,10 +3011,25 @@ void main() {
                     });
                 });
                 // Theme toggle
-                document.getElementById('theme-toggle-btn').addEventListener('click', () => App.toggleTheme
-                ());
+                document.getElementById('theme-toggle-btn').addEventListener('click', () => App.toggleTheme());
                 document.getElementById('btn-theme-switch-settings')?.addEventListener('click', () => App
                     .toggleTheme());
+                document.getElementById('volume-toggle-btn')?.addEventListener('click', (e) => {
+                    const isSlider = e.target?.closest('#volume-slider');
+                    if (isSlider) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    VolumePanel.toggle();
+                });
+                document.getElementById('volume-inline')?.addEventListener('click', (e) => e.stopPropagation());
+                document.getElementById('volume-slider')?.addEventListener('input', function() {
+                    const normalized = (parseInt(this.value, 10) || 0) / 100;
+                    App.setPlaybackVolume(normalized);
+                    backend.setPlaybackVolume?.(normalized).catch(() => {});
+                });
+                document.getElementById('volume-slider')?.addEventListener('change', function() {
+                    SettingsPage.saveSetting('playbackVolume', (parseInt(this.value, 10) || 0) / 100);
+                });
                 // Browse search
                 const searchInput = document.getElementById('browse-search');
                 let searchTimeout;
@@ -3032,6 +3217,7 @@ void main() {
                 // Context menu
                 document.addEventListener('click', (e) => {
                     if (!ContextMenu.el.contains(e.target)) ContextMenu.hide();
+                    if (!e.target.closest('.sidebar-audio')) VolumePanel.setOpen(false);
                 });
                 ContextMenu.el.querySelectorAll('.ctx-item').forEach(item => {
                     item.addEventListener('click', () => ContextMenu.handleAction(item.dataset
@@ -3098,6 +3284,9 @@ void main() {
                     }
                     console.log('[InitSettings]', { remote, debugBgPath });
                     App.applySettings(remote);
+                    if (Object.prototype.hasOwnProperty.call(remote, 'playbackVolume')) {
+                        App.setPlaybackVolume(remote.playbackVolume);
+                    }
                     App.applyBackground();
                     wireBackendEvents();
                     BrowsePage.search('', 1);
