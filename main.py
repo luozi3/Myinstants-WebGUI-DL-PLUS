@@ -118,17 +118,13 @@ def load_settings() -> dict:
         "glassOpacity": 0.72,
         "glassSaturation": 1.45,
         "vignetteStrength": 0.28,
-        "liquidGlassThickness": 80,
+        "liquidGlassThickness": 50,
         "liquidGlassBezel": 60,
         "liquidGlassIor": 3.0,
-        "liquidGlassScale": 1.0,
-        "liquidGlassBlur": 0.3,
-        "liquidGlassSpecOpacity": 0.5,
-        "liquidGlassSpecSaturation": 4,
-        "liquidGlassTintOpacity": 0.055,
-        "liquidGlassShadowBlur": 18,
-        "liquidGlassShadowSpread": -7,
-        "liquidGlassOuterShadowBlur": 18,
+        "liquidGlassBlur": 1.5,
+        "liquidGlassSpecOpacity": 0.55,
+        "liquidGlassTintOpacity": 0.08,
+        "liquidGlassShadow": 0.5,
         "floatingPanelPositions": {},
     }
     if not SETTINGS_FILE.exists() and LEGACY_SETTINGS_FILE.exists():
@@ -152,6 +148,11 @@ def load_settings() -> dict:
         "wallpaperEngineStatus",
         "useSystemWallpaper",
         "wallpaperPath",
+        "liquidGlassScale",
+        "liquidGlassSpecSaturation",
+        "liquidGlassShadowBlur",
+        "liquidGlassShadowSpread",
+        "liquidGlassOuterShadowBlur",
     ):
         loaded.pop(stale_key, None)
     settings = {**default, **loaded}
@@ -179,14 +180,10 @@ def load_settings() -> dict:
         "liquidGlassThickness": (10, 200, int),
         "liquidGlassBezel": (2, 60, int),
         "liquidGlassIor": (1.0, 3.0, float),
-        "liquidGlassScale": (0.0, 2.0, float),
-        "liquidGlassBlur": (0.0, 8.0, float),
+        "liquidGlassBlur": (0.0, 12.0, float),
         "liquidGlassSpecOpacity": (0.0, 1.0, float),
-        "liquidGlassSpecSaturation": (0.0, 12.0, float),
         "liquidGlassTintOpacity": (0.0, 0.4, float),
-        "liquidGlassShadowBlur": (0, 40, int),
-        "liquidGlassShadowSpread": (-15, 10, int),
-        "liquidGlassOuterShadowBlur": (0, 50, int),
+        "liquidGlassShadow": (0.0, 1.0, float),
     }
     for key, (lo, hi, caster) in numeric_ranges.items():
         try:
@@ -213,6 +210,11 @@ def save_settings(settings: dict):
         "wallpaperEngineStatus",
         "useSystemWallpaper",
         "wallpaperPath",
+        "liquidGlassScale",
+        "liquidGlassSpecSaturation",
+        "liquidGlassShadowBlur",
+        "liquidGlassShadowSpread",
+        "liquidGlassOuterShadowBlur",
     ):
         cleaned.pop(stale_key, None)
     SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
