@@ -11,8 +11,9 @@
 
 <!-- 图片（单独居中） -->
 <p align="center">
-  <img width="1202" height="801" alt="PixPin_2026-07-02_19-55-12" src="https://github.com/user-attachments/assets/524ab177-dcb6-4efc-ada4-c17a933c6178" />
+  <img width="1202" height="801" alt="PixPin_2026-07-02_20-05-09" src="https://github.com/user-attachments/assets/37447a3e-c644-4d10-9eb9-a9854f0c0b84" />
 </p>
+
 
 
 ## Features
