@@ -1,7 +1,7 @@
 """
 MyInstants Downloader — PySide6 桌面壳 + QWebEngineView + QWebChannel
 """
-import sys, os, json, re, threading, shutil, subprocess
+import sys, os, json, re, threading, shutil, subprocess, time
 from pathlib import Path
 from time import perf_counter
 from typing import Optional
@@ -9,6 +9,7 @@ from typing import Optional
 WEBENGINE_CHROMIUM_FLAGS = " ".join([
     "--disable-backgrounding-occluded-windows",
     "--disable-renderer-backgrounding",
+    "--disable-features=CalculateNativeWinOcclusion",
 ])
 existing_webengine_flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "").strip()
 os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
@@ -16,10 +17,14 @@ os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
     if existing_webengine_flags else WEBENGINE_CHROMIUM_FLAGS
 )
 
-from PySide6.QtCore import QObject, Signal, Slot, QUrl, Qt
+from PySide6.QtCore import QObject, Signal, Slot, QUrl, Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+
+# 防闪烁关键：WebEngine 共享 GL 上下文，必须在 QApplication 实例化之前设置
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
+QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)
+
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWebChannel import QWebChannel
@@ -42,13 +47,162 @@ else:
     SETTINGS_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "MyInstants-App"
 SETTINGS_FILE = SETTINGS_DIR / "settings.json"
 CHUNK_SIZE = 4096
-APP_BUILD = "2026-06-28-webengine-backgrounding-flags"
+APP_BUILD = "2026-12-06-search-cache-lazy-v2"
 
 DEFAULT_BASE_URL = "https://www.myinstants.com"
 DEFAULT_REGION = "us"
+INDEX_FILE = SETTINGS_DIR / "index.json"
+INDEX_VERSION = 2
+INDEX_TTL = 24 * 3600  # 页面缓存 24 小时过期
+REMOTE_RETRIES = 2
+REMOTE_TIMEOUT = 15
+RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
 
 os.makedirs(TEMP_DIR, exist_ok=True)
 os.makedirs(SETTINGS_DIR, exist_ok=True)
+
+# ─── Page cache ───────────────────────────────────────────
+# 浏览页按页懒加载缓存；只缓存“页面 -> 条目”，不做启动预抓。
+_index_lock = threading.Lock()
+_index_data = {"version": INDEX_VERSION, "pages": {}}
+
+
+def _normalize_cached_page(value):
+    """把旧版列表格式 / 新版对象格式统一成 v2 结构，坏数据返回 None。"""
+    if isinstance(value, list):
+        items = [
+            {"title": str(x.get("title", "")).strip(), "url": str(x.get("url", "")).strip()}
+            for x in value
+            if isinstance(x, dict) and x.get("title") and x.get("url")
+        ]
+        return {"items": items, "fetchedAt": 0.0, "hasMore": len(items) >= 25}
+    if not isinstance(value, dict):
+        return None
+    raw_items = value.get("items")
+    if not isinstance(raw_items, list):
+        return None
+    items = []
+    for x in raw_items:
+        if not isinstance(x, dict):
+            continue
+        title = str(x.get("title", "")).strip()
+        url = str(x.get("url", "")).strip()
+        if title and url:
+            items.append({"title": title, "url": url})
+    try:
+        fetched_at = float(value.get("fetchedAt") or 0.0)
+    except (TypeError, ValueError):
+        fetched_at = 0.0
+    has_more = value.get("hasMore")
+    has_more = bool(has_more) if has_more is not None else len(items) >= 25
+    return {"items": items, "fetchedAt": fetched_at, "hasMore": has_more}
+
+
+def load_index():
+    """读取缓存；兼容旧格式，校验失败则丢掉坏数据，绝不阻塞启动。"""
+    global _index_data
+    try:
+        raw = json.loads(INDEX_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError):
+        _index_data = {"version": INDEX_VERSION, "pages": {}}
+        return
+    if not isinstance(raw, dict):
+        _index_data = {"version": INDEX_VERSION, "pages": {}}
+        return
+    raw_pages = raw.get("pages")
+    if not isinstance(raw_pages, dict):
+        _index_data = {"version": INDEX_VERSION, "pages": {}}
+        return
+    pages = {}
+    for key, value in raw_pages.items():
+        try:
+            page_no = int(key)
+        except (TypeError, ValueError):
+            continue
+        if page_no < 1:
+            continue
+        normalized = _normalize_cached_page(value)
+        if normalized is not None:
+            pages[str(page_no)] = normalized
+    _index_data = {"version": INDEX_VERSION, "pages": pages}
+    print(f"[Cache] loaded {len(pages)} cached pages", flush=True)
+
+
+def save_index():
+    """快照 + 临时文件 + os.replace，避免写一半留下坏 JSON。"""
+    with _index_lock:
+        payload = json.dumps(_index_data, ensure_ascii=False, separators=(",", ":"))
+    tmp = INDEX_FILE.with_name(
+        f"{INDEX_FILE.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    )
+    try:
+        tmp.write_text(payload, encoding="utf-8")
+        os.replace(tmp, INDEX_FILE)
+    except OSError as exc:
+        print(f"[Cache] save failed: {exc}", flush=True)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def store_cached_page(page: int, items: list, has_more: bool):
+    page = max(1, int(page))
+    with _index_lock:
+        _index_data["pages"][str(page)] = {
+            "items": [
+                {"title": str(x.get("title", "")), "url": str(x.get("url", ""))}
+                for x in items
+                if isinstance(x, dict) and x.get("title") and x.get("url")
+            ],
+            "fetchedAt": time.time(),
+            "hasMore": bool(has_more),
+        }
+    save_index()
+
+
+def get_cached_page(page: int, fresh_only: bool = True):
+    page = max(1, int(page))
+    with _index_lock:
+        entry = _index_data["pages"].get(str(page))
+        if not isinstance(entry, dict):
+            return None
+        if fresh_only and time.time() - float(entry.get("fetchedAt") or 0) > INDEX_TTL:
+            return None
+        return {
+            "items": [dict(x) for x in entry.get("items", [])],
+            "fetchedAt": float(entry.get("fetchedAt") or 0),
+            "hasMore": entry.get("hasMore"),
+        }
+
+
+def clear_index_cache():
+    global _index_data
+    with _index_lock:
+        _index_data = {"version": INDEX_VERSION, "pages": {}}
+    try:
+        INDEX_FILE.unlink(missing_ok=True)
+    except OSError as exc:
+        print(f"[Cache] clear failed: {exc}", flush=True)
+
+
+def get_index_status() -> dict:
+    with _index_lock:
+        pages = len(_index_data["pages"])
+        items = sum(len(entry.get("items", [])) for entry in _index_data["pages"].values())
+        updated_at = max(
+            (float(entry.get("fetchedAt") or 0) for entry in _index_data["pages"].values()),
+            default=0.0,
+        )
+    return {"pages": pages, "items": items, "updatedAt": updated_at, "ttl": INDEX_TTL}
+
+
+def _cached_page_count() -> int:
+    with _index_lock:
+        return len(_index_data["pages"])
+
+
+load_index()
 
 # ─── Helpers ──────────────────────────────────────────────
 def sanitize_title(title: str) -> str:
@@ -262,34 +416,92 @@ def normalize_region(region: str) -> str:
     cleaned = (region or DEFAULT_REGION).strip().strip("/")
     return cleaned or DEFAULT_REGION
 
-def search_sounds(query: str, page: int = 1, page_size: int = 25) -> dict:
-    sess = _session()
+class RemoteFetchError(Exception):
+    def __init__(self, message: str, status: Optional[int] = None, retryable: bool = True):
+        super().__init__(message)
+        self.status = status
+        self.retryable = retryable
+
+
+def _fetch_remote_items(query: str, page: int = 1, page_size: int = 25) -> dict:
+    """抓取一页远程结果。404/410 视为到底；429/5xx 重试后仍失败才抛错。"""
     base_url = normalize_base_url(DEFAULT_BASE_URL)
     q = requests.utils.quote(query)
     url = f"{base_url}/en/search/?name={q}&page={page}" if query else (
         f"{base_url}/en/index/us/?page={page}" if page == 1 else f"{base_url}/en/trending/us/?page={page}"
     )
-    try:
-        resp = sess.get(url, timeout=30)
-        resp.raise_for_status()
-    except Exception as e:
-        return {"items": [], "total": 0, "page": page, "totalPages": 1, "error": str(e)}
+    sess = _session()
+    last_error = None
+    for attempt in range(REMOTE_RETRIES + 1):
+        try:
+            resp = sess.get(url, timeout=REMOTE_TIMEOUT)
+            status = resp.status_code
+            if status in (404, 410):
+                return {"items": [], "hasMore": False, "end": True}
+            if status >= 400:
+                err = RemoteFetchError(
+                    f"HTTP {status}",
+                    status=status,
+                    retryable=status in RETRYABLE_STATUS,
+                )
+                if err.retryable and attempt < REMOTE_RETRIES:
+                    last_error = err
+                    time.sleep(1.0 if attempt == 0 else 3.0)
+                    continue
+                raise err
 
-    soup = BeautifulSoup(resp.content, "html.parser")
-    items = []
-    for btn in soup.find_all(class_="small-button"):
-        onclick = btn.get("onclick", "")
-        title_raw = btn.get("title", "")
-        m = re.search(r"Play(.*)sound", title_raw)
-        title = m.group(1).strip() if m else title_raw.strip()
-        parts = onclick.split("'")
-        url_path = parts[1] if len(parts) > 1 else ""
-        sound_url = f"{base_url}{url_path}" if url_path else ""
-        if sound_url:
-            items.append({"id": f"s{len(items)}", "title": title, "url": sound_url,
-                          "downloaded": target_path(title, create_dir=False).exists()})
+            soup = BeautifulSoup(resp.content, "html.parser")
+            items = []
+            for btn in soup.find_all(class_="small-button"):
+                onclick = btn.get("onclick", "")
+                title_raw = btn.get("title", "")
+                m = re.search(r"Play(.*)sound", title_raw)
+                title = m.group(1).strip() if m else title_raw.strip()
+                parts = onclick.split("'")
+                url_path = parts[1] if len(parts) > 1 else ""
+                sound_url = f"{base_url}{url_path}" if url_path else ""
+                if sound_url:
+                    items.append({
+                        "id": f"s{len(items)}",
+                        "title": title,
+                        "url": sound_url,
+                        "downloaded": target_path(title, create_dir=False).exists(),
+                    })
+            return {"items": items, "hasMore": len(items) >= page_size, "end": False}
+        except RemoteFetchError:
+            raise
+        except requests.RequestException as exc:
+            last_error = exc
+            if attempt < REMOTE_RETRIES:
+                time.sleep(1.0 if attempt == 0 else 3.0)
+                continue
+            raise RemoteFetchError(str(exc), retryable=True) from exc
+        except Exception as exc:
+            raise RemoteFetchError(f"解析页面失败: {exc}", retryable=False) from exc
+    raise RemoteFetchError(str(last_error or "未知错误"), retryable=True)
+
+
+def search_sounds(query: str, page: int = 1, page_size: int = 25) -> dict:
+    page = max(1, int(page or 1))
+    page_size = max(1, int(page_size or 25))
+    try:
+        raw = _fetch_remote_items(query, page, page_size)
+    except RemoteFetchError as exc:
+        return {
+            "items": [],
+            "total": 0,
+            "page": page,
+            "totalPages": 1,
+            "hasMore": False,
+            "isTotalKnown": False,
+            "source": "remote",
+            "error": str(exc),
+            "status": exc.status,
+            "retryable": exc.retryable,
+        }
+    items = raw["items"]
     sliced = items[:page_size]
-    has_more = len(items) >= page_size
+    has_more = bool(raw.get("hasMore"))
     return {
         "items": sliced,
         "total": len(sliced),
@@ -297,6 +509,8 @@ def search_sounds(query: str, page: int = 1, page_size: int = 25) -> dict:
         "totalPages": page + (1 if has_more else 0),
         "hasMore": has_more,
         "isTotalKnown": False,
+        "source": "remote",
+        "end": bool(raw.get("end")),
     }
 
 def get_page(page: int, page_size: int = 25) -> dict:
@@ -332,12 +546,16 @@ class BackendBridge(QObject):
     onProxyStatusChanged = Signal(dict)
     onPlaybackFinished = Signal()
     onError = Signal(dict)
+    onSearchResult = Signal(dict)
+    _searchResultReady = Signal(dict)
     _playbackRequested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._settings = load_settings()
         self._last_search = {}
+        self._last_browse_page = None
+        self._searchResultReady.connect(self._on_search_result_ready)
         self._audio_output = QAudioOutput(self)
         self._player = QMediaPlayer(self)
         self._player.setAudioOutput(self._audio_output)
@@ -368,17 +586,223 @@ class BackendBridge(QObject):
             self.onError.emit({"message": f"播放失败: {error_string or error}"})
 
     # ── Search / Browse ──
+    def _remember_search(self, result: dict):
+        self._last_search = {
+            item["id"]: item
+            for item in result.get("items", [])
+            if isinstance(item, dict) and item.get("id")
+        }
+
+    def _local_search(self, query: str, page: int, page_size: int) -> Optional[dict]:
+        with _index_lock:
+            pages = sorted(
+                ((int(k), v) for k, v in _index_data["pages"].items()),
+                key=lambda pair: pair[0],
+            )
+            matches = []
+            for _, entry in pages:
+                for item in entry.get("items", []):
+                    title = str(item.get("title", ""))
+                    if query.lower() in title.lower():
+                        matches.append({"title": title, "url": str(item.get("url", ""))})
+        if not matches:
+            return None
+        total = len(matches)
+        start = (page - 1) * page_size
+        selected = matches[start:start + page_size]
+        download_dir = get_download_dir(self._settings, create=False)
+        items = [
+            {
+                "id": f"q{start + i}",
+                "title": item["title"],
+                "url": item["url"],
+                "downloaded": (download_dir / f"{sanitize_title(item['title'])}.mp3").exists(),
+            }
+            for i, item in enumerate(selected)
+        ]
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        return {
+            "items": items,
+            "total": total,
+            "page": page,
+            "totalPages": total_pages,
+            "hasMore": start + len(items) < total,
+            "isTotalKnown": True,
+            "source": "cache",
+            "incomplete": True,
+            "cachedPages": len(pages),
+        }
+
     @Slot(str, int, int, result=dict)
     def search(self, query: str, page: int = 1, pageSize: int = 25) -> dict:
-        result = search_sounds(query, page, pageSize)
-        self._last_search = {item["id"]: item for item in result.get("items", [])}
+        """只查本地页面缓存，不发网络；无命中时让前端显式请求远程。"""
+        page = max(1, int(page or 1))
+        pageSize = max(1, int(pageSize or 25))
+        query = (query or "").strip()
+        if query:
+            local = self._local_search(query, page, pageSize)
+            if local is not None:
+                if local.get("items") or page > local.get("totalPages", 1):
+                    self._remember_search(local)
+                    return local
+            return {
+                "items": [],
+                "total": 0,
+                "page": page,
+                "totalPages": 1,
+                "hasMore": False,
+                "isTotalKnown": False,
+                "source": "cache",
+                "incomplete": True,
+                "needsRemote": True,
+                "cachedPages": _cached_page_count(),
+            }
+        result = self._browse_page(page, pageSize)
+        self._remember_search(result)
         return result
 
     @Slot(int, int, result=dict)
     def getPage(self, page: int = 1, pageSize: int = 25) -> dict:
-        result = search_sounds("", page, pageSize)
-        self._last_search = {item["id"]: item for item in result.get("items", [])}
-        return result
+        return self.search("", page, pageSize)
+
+    def _wrap_index_page(self, items: list, page: int, page_size: int,
+                         has_more: Optional[bool] = None, source: str = "cache") -> dict:
+        if has_more is None:
+            has_more = self._last_browse_page is None or page < self._last_browse_page
+        download_dir = get_download_dir(self._settings, create=False)
+        wrapped = [
+            {
+                "id": f"i{page}_{i}",
+                "title": item["title"],
+                "url": item["url"],
+                "downloaded": (download_dir / f"{sanitize_title(item['title'])}.mp3").exists(),
+            }
+            for i, item in enumerate(items)
+        ]
+        return {
+            "items": wrapped,
+            "total": len(wrapped),
+            "page": page,
+            "totalPages": page + (1 if has_more else 0),
+            "hasMore": bool(has_more),
+            "isTotalKnown": False,
+            "source": source,
+        }
+
+    def _browse_page(self, page: int, page_size: int) -> dict:
+        cached = get_cached_page(page, fresh_only=True)
+        if cached is not None:
+            return self._wrap_index_page(cached["items"], page, page_size, cached["hasMore"])
+        if self._last_browse_page is not None and page > self._last_browse_page:
+            return {
+                "items": [],
+                "total": 0,
+                "page": page,
+                "totalPages": page,
+                "hasMore": False,
+                "isTotalKnown": True,
+                "source": "cache",
+                "end": True,
+                "needsRemote": False,
+            }
+        stale = get_cached_page(page, fresh_only=False)
+        if stale is not None:
+            result = self._wrap_index_page(stale["items"], page, page_size, stale["hasMore"])
+            result["stale"] = True
+            result["needsRemote"] = True
+            return result
+        return {
+            "items": [],
+            "total": 0,
+            "page": page,
+            "totalPages": page,
+            "hasMore": True,
+            "isTotalKnown": False,
+            "source": "cache",
+            "needsRemote": True,
+        }
+
+    def _start_remote(self, kind: str, query: str, page: int, page_size: int, request_id: str):
+        def _run():
+            try:
+                result = search_sounds(query, page, page_size)
+            except Exception as exc:
+                result = {
+                    "items": [],
+                    "total": 0,
+                    "page": page,
+                    "totalPages": 1,
+                    "hasMore": False,
+                    "source": "remote",
+                    "error": str(exc),
+                    "status": None,
+                    "retryable": True,
+                }
+            self._searchResultReady.emit({
+                "requestId": request_id,
+                "kind": kind,
+                "query": query,
+                "page": page,
+                "result": result,
+            })
+        threading.Thread(target=_run, daemon=True).start()
+
+    def _on_search_result_ready(self, payload: dict):
+        """在主线程更新 last_search / 页面缓存，再转发给前端。"""
+        result = payload.get("result") or {}
+        kind = payload.get("kind")
+        page = max(1, int(payload.get("page") or 1))
+        if kind == "browse" and not result.get("error"):
+            items = result.get("items") or []
+            if result.get("end"):
+                self._last_browse_page = max(0, page - 1)
+            elif not items:
+                # 第 1 页空结果可能是站点挑战页/临时异常，不要判定为“到底”；
+                # 第 2 页以后空结果按上一页为最后一页处理。
+                if page > 1:
+                    self._last_browse_page = page - 1
+            elif result.get("hasMore") is False:
+                self._last_browse_page = page
+            elif self._last_browse_page is not None and page >= self._last_browse_page:
+                self._last_browse_page = None
+            if items:
+                store_cached_page(page, items, result.get("hasMore", bool(items)))
+        if not result.get("error"):
+            self._remember_search(result)
+        self.onSearchResult.emit({
+            "requestId": payload.get("requestId", ""),
+            "kind": kind,
+            "query": payload.get("query", ""),
+            "page": page,
+            "result": result,
+        })
+
+    @Slot(str, int, int, str, result=dict)
+    def searchRemote(self, query: str, page: int = 1, pageSize: int = 25,
+                     requestId: str = "") -> dict:
+        query = (query or "").strip()
+        page = max(1, int(page or 1))
+        pageSize = max(1, int(pageSize or 25))
+        self._start_remote("search" if query else "browse", query, page, pageSize, requestId)
+        return {"requestId": requestId, "accepted": True}
+
+    @Slot(int, int, str, result=dict)
+    def getPageRemote(self, page: int = 1, pageSize: int = 25, requestId: str = "") -> dict:
+        page = max(1, int(page or 1))
+        pageSize = max(1, int(pageSize or 25))
+        self._start_remote("browse", "", page, pageSize, requestId)
+        return {"requestId": requestId, "accepted": True}
+
+    @Slot(result=dict)
+    def getIndexStatus(self) -> dict:
+        return get_index_status()
+
+    @Slot(result=bool)
+    def clearIndexCache(self) -> bool:
+        clear_index_cache()
+        self._last_browse_page = None
+        self._last_search = {}
+        return True
 
     # ── Playback ──
     @Slot(str, str)
@@ -682,7 +1106,10 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("MyInstants Downloader")
     win = MainWindow()
-    win.show()
+    # 防闪烁：等页面首帧渲染完成后再显示窗口，避免 WebEngine 初始化期间的黑屏/闪帧
+    win.view.loadFinished.connect(lambda _ok: win.show() if not win.isVisible() else None)
+    # 兜底：6 秒内若仍未显示（加载异常），强制显示窗口
+    QTimer.singleShot(6000, lambda: win.show() if not win.isVisible() else None)
     sys.exit(app.exec())
 
 if __name__ == "__main__":
